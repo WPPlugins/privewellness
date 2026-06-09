@@ -1,0 +1,183 @@
+// Lightweight booking calendar widget (replaces the Mobiscroll datepicker).
+// Accent colour is driven by --pw-accent so an owner can theme the widget
+// from the WordPress plugin; falls back to the brand gold.
+//
+// Brand palette inlined here so this stylesheet compiles standalone in the
+// plugin build (the theme defines these in app.scss; the plugin has no theme).
+$primary: #B48C4A;
+$light-gold: #FCF9F2;
+$black: #222;
+$white: #FFF;
+$green: #198754;
+
+// Early-booking ("vroegboekkorting") tip shown above the calendar.
+.pw-cal-tip {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  margin-bottom: 0.75rem;
+  padding: 0.6rem 0.85rem;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  color: $black;
+  background: color-mix(in srgb, var(--pw-accent, #{$primary}) 12%, #fff);
+  border: 1px solid color-mix(in srgb, var(--pw-accent, #{$primary}) 30%, #fff);
+  border-radius: 0.6rem;
+
+  &-label { font-weight: 700; color: var(--pw-accent, #{$primary}); white-space: nowrap; }
+  &-text { flex: 1; }
+}
+
+.pw-cal {
+  // Inherit --pw-accent from the wizard (or any wrapper) so the calendar matches
+  // the rest of the widget; fall back to the brand gold when it isn't set.
+  background-color: $light-gold;
+  border-radius: 0.75rem;
+  padding: 0.75rem;
+  user-select: none;
+
+  &-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.5rem;
+  }
+
+  &-title {
+    font-weight: 600;
+    text-transform: capitalize;
+    color: $black;
+  }
+
+  &-nav {
+    border: 0;
+    background: $white;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 0.5rem;
+    cursor: pointer;
+    font-size: 1rem;
+    line-height: 1;
+    color: $black;
+
+    &:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+  }
+
+  &-weekdays,
+  &-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 4px;
+  }
+
+  // Always reserve 6 week-rows so the widget height stays constant when a
+  // month spans more rows than the previous one.
+  &-grid {
+    grid-template-rows: repeat(6, 3.25rem);
+  }
+
+  &-weekday {
+    text-align: center;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: rgba(0, 0, 0, 0.5);
+    padding: 0.25rem 0;
+  }
+
+  &-day {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    border-radius: 0.5rem;
+    border: 2px solid $light-gold;
+    background: $white;
+    cursor: pointer;
+    transition: background-color 0.1s ease;
+
+    &:hover:not(.pw-cal-disabled):not(.pw-cal-empty):not(.pw-cal-outer) {
+      background: var(--pw-accent, #{$primary});
+      color: $white;
+
+      .pw-cal-label { color: $white; }
+      // Today's number is normally accent-coloured; force white on hover
+      // so it stays legible against the accent background.
+      .pw-cal-num { color: $white; }
+    }
+  }
+
+  &-empty {
+    border-color: transparent;
+    background: transparent;
+    cursor: default;
+  }
+
+  &-outer {
+    border-color: transparent;
+    background: transparent;
+    cursor: default;
+  }
+
+  // Non-selectable past days — whether current-month (disabled) or
+  // adjacent-month (non-navigable outer) — share one muted style so they
+  // read identically.
+  &-disabled,
+  &-outer:not(.pw-cal-outer-nav) {
+    background: transparent;
+    cursor: default;
+
+    .pw-cal-num { font-weight: 400; color: rgba(0, 0, 0, 0.3); }
+    .pw-cal-label { color: rgba(0, 0, 0, 0.3); }
+  }
+
+  // Future adjacent days — interactive, faint card.
+  &-outer-nav {
+    background: rgba(255, 255, 255, 0.75);
+    cursor: pointer;
+
+    .pw-cal-num { font-weight: 400; color: rgba(0, 0, 0, 0.4); }
+
+    &:hover { background: $white; }
+  }
+
+  &-num {
+    font-weight: 500;
+    font-size: 0.9rem;
+  }
+
+  &-label {
+    font-size: 0.7rem;
+    line-height: 1;
+    margin-top: 2px;
+    color: inherit;
+    font-weight: 700;
+  }
+
+  &-today:not(.pw-cal-selected) {
+    .pw-cal-num { color: var(--pw-accent, #{$primary}); }
+  }
+
+  &-selected {
+    background: var(--pw-accent, #{$primary});
+    color: $white;
+    border-color: var(--pw-accent, #{$primary});
+
+    .pw-cal-label { color: $white; }
+  }
+
+  // Price colouring (matches the old price-discount/price-normal classes).
+  .price-discount .pw-cal-label,
+  &-day.price-discount .pw-cal-label {
+    color: $green;
+  }
+
+  &-day.price-discount:hover,
+  &-day.price-discount.pw-cal-selected {
+    .pw-cal-label { color: $white; }
+  }
+}

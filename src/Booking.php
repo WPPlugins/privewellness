@@ -1,0 +1,231 @@
+<?php
+
+namespace PriveWellness;
+
+defined('ABSPATH') || exit;
+
+use PriveWellness\Adapter\AdapterFactory;
+use PriveWellness\Adapter\BookingAdapterInterface;
+use WP_REST_Request;
+use WP_REST_Response;
+use WP_Error;
+
+class Booking
+{
+    private AdapterFactory $adapterFactory;
+
+    public function __construct(AdapterFactory $adapterFactory)
+    {
+        $this->adapterFactory = $adapterFactory;
+    }
+
+    public function register(): void
+    {
+        add_action('rest_api_init', [$this, 'register_routes']);
+    }
+
+    public function register_routes(): void
+    {
+        register_rest_route('privewellness/v1', '/booking', [
+            'methods'             => ['POST', 'PUT', 'DELETE'],
+            'callback'            => [$this, 'handle_booking'],
+            'permission_callback' => [$this, 'validate_api_key'],
+        ]);
+
+        register_rest_route('privewellness/v1', '/plugin/validate-key', [
+            'methods'             => 'POST',
+            'callback'            => [$this, 'validate_key'],
+            'permission_callback' => '__return_true',
+        ]);
+
+        register_rest_route('privewellness/v1', '/staff-appointments', [
+            'methods'             => 'GET',
+            'callback'            => [$this, 'get_staff_appointments'],
+            'permission_callback' => [$this, 'validate_api_key'],
+        ]);
+
+        register_rest_route('privewellness/v1', '/connect', [
+            'methods'             => 'POST',
+            'callback'            => [$this, 'handle_connect'],
+            'permission_callback' => [$this, 'permission_connect'],
+        ]);
+
+        // Public: lets PriveWellness confirm the plugin is installed/active and
+        // whether the site is already connected (concierge onboarding). Exposes
+        // no secrets.
+        register_rest_route('privewellness/v1', '/status', [
+            'methods'             => 'GET',
+            'callback'            => [$this, 'status'],
+            'permission_callback' => '__return_true',
+        ]);
+    }
+
+    public function status(): WP_REST_Response
+    {
+        $adapter = $this->adapterFactory->getActiveAdapter();
+
+        return new WP_REST_Response([
+            'installed'      => true,
+            'version'        => defined('PRIVEWELLNESS_VERSION') ? PRIVEWELLNESS_VERSION : null,
+            'connected'      => (new Settings($this->adapterFactory))->is_connected(),
+            'booking_system' => $adapter ? $adapter->getName() : null,
+        ], 200);
+    }
+
+    public function validate_api_key(WP_REST_Request $request)
+    {
+        if (!$this->is_valid_api_key($request)) {
+            return new WP_Error('unauthorized', 'Invalid or missing API key', ['status' => 403]);
+        }
+        return true;
+    }
+
+    public function validate_key(WP_REST_Request $request): WP_REST_Response
+    {
+        if ($this->is_valid_api_key($request)) {
+            $adapter = $this->adapterFactory->getActiveAdapter();
+            return new WP_REST_Response([
+                'valid'          => true,
+                'booking_system' => $adapter ? $adapter->getName() : null,
+            ], 200);
+        }
+        return new WP_REST_Response(['valid' => false, 'message' => 'invalid_key'], 403);
+    }
+
+    public function handle_booking(WP_REST_Request $request): WP_REST_Response
+    {
+        $adapter = $this->adapterFactory->getActiveAdapter();
+        if (!$adapter) {
+            return new WP_REST_Response(['error' => 'No supported booking system found'], 500);
+        }
+
+        switch ($request->get_method()) {
+            case 'PUT':
+                return $this->handle_new_booking($request, $adapter);
+            case 'DELETE':
+                return $this->handle_delete_booking($request, $adapter);
+            default:
+                return new WP_REST_Response(['error' => 'Invalid request method'], 405);
+        }
+    }
+
+    /**
+     * Gate the public /connect route on a valid connect secret — either the
+     * one-time connect nonce (owner self-serve flow) or the site's pairing
+     * code (concierge flow). Only peeked here; handle_connect() consumes it.
+     *
+     * @return true|WP_Error
+     */
+    public function permission_connect(WP_REST_Request $request)
+    {
+        $params = $request->get_json_params();
+        $nonce = isset($params['nonce']) ? sanitize_text_field($params['nonce']) : '';
+
+        if ($nonce === '' || !(new Settings($this->adapterFactory))->is_connect_secret_valid($nonce)) {
+            return new WP_Error('forbidden', 'Invalid or missing connect code', ['status' => 403]);
+        }
+
+        return true;
+    }
+
+    public function handle_connect(WP_REST_Request $request): WP_REST_Response
+    {
+        $params = $request->get_json_params();
+        $uuid = sanitize_text_field($params['uuid'] ?? '');
+        $nonce = sanitize_text_field($params['nonce'] ?? '');
+
+        if (empty($uuid) || empty($nonce)) {
+            return new WP_REST_Response(['success' => false, 'message' => 'Missing uuid or nonce'], 400);
+        }
+
+        if (!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $uuid)) {
+            return new WP_REST_Response(['success' => false, 'message' => 'Invalid UUID format'], 400);
+        }
+
+        $settings = new Settings($this->adapterFactory);
+        if (!$settings->validate_and_consume_connect_secret($nonce)) {
+            return new WP_REST_Response(['success' => false, 'message' => 'Invalid or expired connect code'], 403);
+        }
+
+        update_option(Settings::OPTION_KEY, $uuid);
+
+        $callbackUrl = sanitize_text_field($params['callback_url'] ?? '');
+        if ($callbackUrl) {
+            update_option('privewellness_callback_url', esc_url_raw($callbackUrl));
+        }
+
+        $adapter = $this->adapterFactory->getActiveAdapter();
+        if ($adapter) {
+            $adapter->onActivation($uuid);
+        }
+
+        return new WP_REST_Response(['success' => true, 'message' => 'Connected successfully'], 200);
+    }
+
+    public function get_staff_appointments(WP_REST_Request $request): WP_REST_Response
+    {
+        $adapter = $this->adapterFactory->getActiveAdapter();
+        if (!$adapter) {
+            return new WP_REST_Response(['error' => 'No supported booking system found'], 500);
+        }
+
+        $fromDate = sanitize_text_field($request->get_param('from_date'));
+        $data = $adapter->getStaffAppointments($fromDate ?: null);
+        $data['booking_system'] = $adapter->getName();
+
+        return new WP_REST_Response($data);
+    }
+
+    private function handle_new_booking(WP_REST_Request $request, BookingAdapterInterface $adapter): WP_REST_Response
+    {
+        $params = $request->get_json_params();
+
+        $data = [
+            'start_date'         => sanitize_text_field($params['start_date'] ?? ''),
+            'end_date'           => sanitize_text_field($params['end_date'] ?? ''),
+            'customer_email'     => sanitize_email($params['customer_email'] ?? ''),
+            'customer_phone'     => sanitize_text_field($params['customer_phone'] ?? ''),
+            'customer_name'      => sanitize_text_field($params['customer_name'] ?? ''),
+            'booking_detail_url' => sanitize_text_field($params['booking_detail_url'] ?? ''),
+            'guests'             => (int) ($params['guests'] ?? 2),
+            'staff_id'           => (int) ($params['staff_id'] ?? 1),
+            'price'              => sanitize_text_field($params['price'] ?? '0'),
+        ];
+
+        if (!$data['start_date'] || !$data['end_date'] || !$data['customer_email'] || !$data['customer_name']) {
+            return new WP_REST_Response(['error' => 'Missing required data'], 400);
+        }
+
+        $result = $adapter->createAppointment($data);
+
+        return new WP_REST_Response([
+            'status'         => 'booking_created',
+            'appointment_id' => $result['appointment_id'],
+            'customer_id'    => $result['customer_id'],
+            'booking_system' => $adapter->getName(),
+        ], 201);
+    }
+
+    private function handle_delete_booking(WP_REST_Request $request, BookingAdapterInterface $adapter): WP_REST_Response
+    {
+        $params = $request->get_json_params();
+        $appointmentId = (int) ($params['appointment_id'] ?? 0);
+
+        if (!$appointmentId) {
+            return new WP_REST_Response(['error' => 'Missing appointment_id'], 400);
+        }
+
+        if ($adapter->deleteAppointment($appointmentId)) {
+            return new WP_REST_Response(['status' => 'deleted', 'appointment_id' => $appointmentId], 204);
+        }
+
+        return new WP_REST_Response(['error' => 'Appointment not found or could not be deleted'], 400);
+    }
+
+    private function is_valid_api_key(WP_REST_Request $request): bool
+    {
+        $key = sanitize_text_field($request->get_header('x-api-key'));
+        $stored = get_option(Settings::OPTION_KEY);
+        return $stored && hash_equals($stored, $key);
+    }
+}

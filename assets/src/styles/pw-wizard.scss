@@ -1,0 +1,325 @@
+// Booking wizard (the [unit_calendar] shortcode). Accent comes from the
+// --pw-accent CSS variable (set from JS); brand palette inlined so this
+// compiles standalone in the plugin build. Everything interactive — the step
+// dots, the buttons, selected states — uses --pw-accent.
+$light-gold: #FCF9F2;
+$text: #1f2430;
+$muted: #7b8190;
+$line: #e9e4da;
+$red: #c0392b;
+// Discount palette — matches the website booking form (_price.html.twig):
+// struck-through original in the theme red ($danger), discounted in theme green.
+$danger: #B44F4A;
+$green: #198754;
+
+.pw-wiz {
+  --pw-accent: #B48C4A;
+  --pw-accent-soft: color-mix(in srgb, var(--pw-accent) 10%, #fff);
+  max-width: 600px;
+  margin: 0 auto;
+  // Explicitly set every inherited typographic property so the host theme's
+  // font/letter-spacing/etc. can't bleed in (these inherit across the Shadow
+  // DOM boundary too — Shadow DOM alone wouldn't stop them).
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 18px;
+  font-weight: 400;
+  font-style: normal;
+  line-height: 1.5;
+  letter-spacing: normal;
+  text-transform: none;
+  text-align: left;
+  color: $text;
+  -webkit-font-smoothing: antialiased;
+
+  * { box-sizing: border-box; }
+
+  // ---- scoped reset: neutralise theme element styles (margins, form-control
+  // font/colour, link colour) for the elements the widget renders ----
+  :where(p, h3, ul, ol, li, figure, label) { margin: 0; padding: 0; }
+  // :where() keeps these resets at zero specificity so component styles (e.g.
+  // the white, bold .pw-wiz-next button) always win.
+  :where(button, input, select, textarea) { font: inherit; color: inherit; letter-spacing: inherit; }
+  :where(a) { color: var(--pw-accent); text-decoration: none; }
+
+  // ---- self-contained spinner (no FontAwesome dependency; works in Shadow DOM) ----
+  .pw-spinner {
+    display: inline-block; width: 1.6rem; height: 1.6rem; vertical-align: middle;
+    border: 3px solid color-mix(in srgb, var(--pw-accent) 22%, #fff);
+    border-top-color: var(--pw-accent); border-radius: 50%;
+    animation: pw-spin 0.7s linear infinite;
+  }
+  .pw-spinner-sm { width: 0.9rem; height: 0.9rem; border-width: 2px; }
+
+  // ---- card shell ----
+  background: #fff;
+  border: 1px solid $line;
+  border-radius: 1.25rem;
+  box-shadow: 0 18px 48px -24px rgba(31, 36, 48, 0.28);
+  padding: 1.75rem;
+
+  &-head { margin-bottom: 1.5rem; }
+
+  // ---- step indicator (prominent, numbered) ----
+  &-steps { display: flex; align-items: flex-start; gap: 0; margin-bottom: 1.25rem; }
+  &-step {
+    display: flex; flex-direction: column; align-items: center; gap: 0.5rem;
+    flex: 0 0 auto; color: $muted; font-size: 0.8rem; font-weight: 600; text-align: center;
+    letter-spacing: .01em;
+  }
+  &-step-no {
+    width: 42px; height: 42px; border-radius: 50%;
+    background: #fff; color: $muted; border: 2px solid $line;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 1.05rem; font-weight: 700; transition: all .2s ease;
+  }
+  &-step.is-active &-step-no {
+    background: var(--pw-accent); color: #fff; border-color: var(--pw-accent);
+    box-shadow: 0 0 0 5px var(--pw-accent-soft);
+  }
+  &-step.is-done &-step-no { background: var(--pw-accent); color: #fff; border-color: var(--pw-accent); }
+  &-step.is-active &-step-label { color: $text; }
+  &-step-label { white-space: nowrap; }
+  // completed steps are clickable to jump back to
+  &-step.is-clickable { cursor: pointer; }
+  &-step.is-clickable:hover &-step-no { border-color: var(--pw-accent); filter: brightness(1.05); }
+  &-step.is-clickable:hover &-step-label { color: $text; }
+  &-step-no--pop { animation: pw-wiz-dot-pop 0.42s cubic-bezier(.34, 1.56, .64, 1) both; }
+  // connector line between dots, sits level with the 42px dots. The accent fill
+  // is an overlay so it can grow left-to-right when a step is crossed.
+  &-step-sep {
+    position: relative; overflow: hidden;
+    flex: 1 1 auto; height: 3px; border-radius: 3px; background: $line; margin: 21px 0.4rem 0; min-width: 16px;
+  }
+  &-step-sep::after {
+    content: ''; position: absolute; inset: 0; border-radius: inherit;
+    background: var(--pw-accent); transform: scaleX(0); transform-origin: left;
+  }
+  &-step-sep.is-filled::after { transform: scaleX(1); }
+  &-step-sep.is-filling::after { animation: pw-wiz-sep-fill 0.4s ease 0.06s both; }
+
+  // ---- running summary bar ----
+  &-summary:not(:empty) {
+    display: flex; justify-content: space-between; align-items: center; gap: 0.75rem;
+    background: var(--pw-accent-soft); border: 1px solid color-mix(in srgb, var(--pw-accent) 22%, #fff);
+    border-radius: 0.85rem; padding: 0.8rem 1.1rem;
+    // Reserve the price-line height up-front so the bar doesn't grow (jump)
+    // when the price appears on timeslot selection.
+    min-height: 3.5rem;
+  }
+  &-sum-text { color: $text; font-weight: 500; font-size: 0.95rem; }
+  &-sum-price { font-weight: 800; color: var(--pw-accent); white-space: nowrap; font-size: 1.15rem; }
+
+  // ---- unit name header (single-unit mode), with small thumbnail ----
+  &-unitname:not(:empty) { display: flex; align-items: center; gap: 0.85rem; margin-bottom: 1.1rem; }
+  &-unitname-thumb {
+    flex: 0 0 auto; width: 48px; height: 48px; border-radius: 0.7rem;
+    background: $light-gold 50% / cover no-repeat; border: 1px solid $line;
+  }
+  &-unitname-thumb.is-empty { background: var(--pw-accent-soft); border-color: color-mix(in srgb, var(--pw-accent) 22%, #fff); }
+  &-unitname-text { font-size: 1.5rem; font-weight: 800; letter-spacing: -.01em; line-height: 1.2; }
+  &-unitname-edit {
+    flex: 0 0 auto; margin-left: -0.45rem; padding: 0.2rem; display: inline-flex; align-items: center;
+    border: none; background: none; color: var(--pw-accent); cursor: pointer; transition: opacity .15s;
+    &:hover { opacity: 0.7; }
+  }
+
+  // ---- unit picker (no-uuid mode) ----
+  &-units { min-height: 200px; }
+  &-unit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 1.1rem; }
+  &-unit-card {
+    display: flex; flex-direction: column; border: 1px solid $line; border-radius: 1rem; overflow: hidden;
+    // It's a <button>: strip the UA padding/appearance so the thumbnail reaches
+    // the card edges, and left-align the content.
+    padding: 0; margin: 0; appearance: none; -webkit-appearance: none; text-align: left; cursor: pointer;
+    text-decoration: none; color: $text; background: #fff; transition: box-shadow .15s, transform .06s;
+    &:hover { box-shadow: 0 14px 32px -18px rgba(31,36,48,.55); transform: translateY(-2px); }
+  }
+  &-unit-thumb { display: block; width: 100%; aspect-ratio: 4 / 3; background: $light-gold 50% / cover no-repeat; }
+  &-unit-thumb-empty { background: var(--pw-accent-soft); }
+  &-unit-name { padding: 0.85rem 1rem; font-weight: 700; font-size: 1.1rem; }
+
+  // ---- slides ----
+  // Every screen (incl. the unit picker) gets the same fixed height so the
+  // widget never jumps or looks cramped. Height fits the tallest step so
+  // nothing normally scrolls; the right gutter (negative margin + padding)
+  // keeps a scrollbar, if one ever appears, off the content.
+  &-slides {
+    height: 35rem; overflow-y: auto; overflow-x: hidden;
+    margin-right: -0.6rem; padding-right: 0.6rem;
+  }
+  &-slide[hidden] { display: none; }
+  &-slide.is-anim-fwd { animation: pw-wiz-slide-in-right 0.34s cubic-bezier(.22, .61, .36, 1) both; }
+  &-slide.is-anim-back { animation: pw-wiz-slide-in-left 0.34s cubic-bezier(.22, .61, .36, 1) both; }
+
+  &-title { font-size: 1.45rem; font-weight: 800; letter-spacing: -.01em; margin: 0 0 1.1rem; }
+  &-loading, &-error { text-align: center; color: $muted; padding: 1.5rem 0; }
+  &-error { color: $red; font-weight: 600; }
+
+  // ---- timeslot cards ----
+  &-slots { display: grid; gap: 0.7rem; margin-bottom: 1.5rem; }
+  // Flexible check-in times have short labels → two per row to stay compact.
+  &-slots--grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  &-slot {
+    display: flex; justify-content: space-between; align-items: center;
+    width: 100%; padding: 1.1rem 1.25rem; border: 2px solid $line; border-radius: 0.9rem;
+    background: #fff; cursor: pointer; font-size: 1.1rem; transition: border-color .15s, background .15s, box-shadow .15s;
+    &:hover { border-color: var(--pw-accent); box-shadow: 0 8px 20px -14px rgba(31,36,48,.4); }
+    &.is-selected { border-color: var(--pw-accent); background: var(--pw-accent-soft); }
+  }
+  &-slot-time { font-weight: 700; }
+  &-slot-sub { color: $muted; font-weight: 500; font-size: 0.85em; }
+  &-slot-price { color: var(--pw-accent); font-weight: 800; }
+  &-slot-price.is-discounted { color: $green; }
+  &-slot-was { text-decoration: line-through; color: $danger; font-weight: 600; font-size: 0.85em; margin-right: 0.5rem; }
+
+  // ---- flexible: duration dropdown (compact even with many durations) ----
+  &-select { display: block; margin-bottom: 1.25rem; }
+  &-select-label { display: block; font-size: 0.85rem; color: $muted; font-weight: 600; margin-bottom: 0.35rem; }
+  &-select-input {
+    width: 100%; padding: 0.85rem 2.5rem 0.85rem 1rem; border: 2px solid $line; border-radius: 0.8rem;
+    font-size: 1.05rem; font-weight: 700; color: $text; background-color: #fff; cursor: pointer;
+    appearance: none; -webkit-appearance: none; -moz-appearance: none;
+    // chevron
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath fill='none' stroke='%237b8190' stroke-width='2' d='M1 1l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 1rem center;
+    transition: border-color .15s, box-shadow .15s;
+    &:focus { outline: none; border-color: var(--pw-accent); box-shadow: 0 0 0 4px var(--pw-accent-soft); }
+  }
+  &-subtitle { font-size: 1.05rem; font-weight: 700; margin: 0 0 0.75rem; color: $text; }
+  &-hint { color: $muted; font-size: 0.95rem; margin: 0 0 1rem; }
+
+  // ---- result: booking details ----
+  &-result-details {
+    display: grid; gap: 0.5rem; max-width: 22rem; margin: 1.25rem auto 0; text-align: left;
+    background: var(--pw-accent-soft); border: 1px solid color-mix(in srgb, var(--pw-accent) 20%, #fff);
+    border-radius: 0.85rem; padding: 1rem 1.2rem;
+    div { display: flex; justify-content: space-between; gap: 1rem; font-size: 0.98rem; }
+    span { color: $muted; }
+    strong { color: $text; font-weight: 700; text-align: right; }
+  }
+
+  // ---- guest steppers ----
+  &-stepper { display: flex; justify-content: space-between; align-items: center; padding: 0.85rem 0; border-top: 1px solid $line; font-weight: 500; transition: opacity .15s; }
+  &-stepper.is-locked { opacity: .5; }
+  &-stepper-ctrl { display: inline-flex; align-items: center; gap: 1rem; }
+  &-stepper-ctrl button {
+    width: 40px; height: 40px; border-radius: 50%; border: 2px solid $line; background: #fff;
+    font-size: 22px; line-height: 1; cursor: pointer; color: var(--pw-accent); font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center; transition: all .15s;
+    &:hover:not(:disabled) { border-color: var(--pw-accent); background: var(--pw-accent-soft); }
+    &:disabled { opacity: .35; cursor: not-allowed; }
+  }
+  &-stepper-val { min-width: 2rem; text-align: center; font-weight: 700; font-size: 1.15rem; }
+
+  // ---- details form ----
+  &-fields { display: grid; gap: 1rem; margin-bottom: 0.75rem; }
+  &-fields label { display: flex; flex-direction: column; font-size: 0.85rem; color: $muted; gap: 0.35rem; font-weight: 600; }
+  &-fields input {
+    padding: 0.85rem 1rem; border: 2px solid $line; border-radius: 0.7rem; font-size: 1.05rem; color: $text; background: #fff;
+    transition: border-color .15s, box-shadow .15s;
+    &:focus { outline: none; border-color: var(--pw-accent); box-shadow: 0 0 0 4px var(--pw-accent-soft); }
+  }
+
+  // ---- payment ----
+  &-total-row { display: flex; justify-content: space-between; align-items: baseline; padding: 1rem 0; font-size: 1.25rem; font-weight: 600; border-bottom: 1px solid $line; margin-bottom: 1.25rem; }
+  &-total-row strong { font-size: 1.5rem; color: var(--pw-accent); }
+  &-card { border: 2px solid $line; border-radius: 0.85rem; margin-bottom: 1.25rem; }
+  &-card summary { padding: 0.95rem 1.1rem; cursor: pointer; font-weight: 700; }
+  &-card-body { padding: 0 1.1rem 1.1rem; display: grid; gap: 0.6rem; }
+  &-card-body input { padding: 0.75rem 0.9rem; border: 2px solid $line; border-radius: 0.6rem; font-size: 1.05rem; }
+  &-card-body button { justify-self: start; padding: 0.6rem 1.2rem; border: 2px solid var(--pw-accent); background: #fff; color: var(--pw-accent); border-radius: 0.6rem; cursor: pointer; font-weight: 700; }
+  &-card-msg { font-size: 0.95rem; color: $muted; margin: 0.4rem 0 0; }
+  &-card-demo { font-size: 0.85rem; color: $muted; margin: 0 0 0.25rem; background: var(--pw-accent-soft); border-radius: 0.5rem; padding: 0.5rem 0.65rem; strong { color: $text; } }
+
+  // ---- primary actions ----
+  &-next, &-pay {
+    display: block; width: 100%; padding: 1.05rem; border: none; border-radius: 0.85rem;
+    background: var(--pw-accent); color: #fff; font-size: 1.2rem; font-weight: 700; cursor: pointer;
+    box-shadow: 0 12px 26px -14px var(--pw-accent); transition: filter .15s, transform .05s;
+    &:hover:not(:disabled) { filter: brightness(.94); }
+    &:active:not(:disabled) { transform: translateY(1px); }
+    &:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
+  }
+
+  // ---- back ----
+  &-nav { margin-top: 1.25rem; }
+  &-back {
+    background: none; border: none; color: $muted; cursor: pointer; font-size: 1rem; font-weight: 600; padding: 0.35rem 0;
+    &:hover { color: var(--pw-accent); }
+  }
+
+  // ---- result ----
+  &-result { text-align: center; padding: 2rem 0; }
+  &-result-icon { width: 72px; height: 72px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 38px; color: #fff; margin-bottom: 1rem; }
+  &-result-ok &-result-icon, &-result-pending &-result-icon { background: var(--pw-accent); }
+  &-result-fail &-result-icon { background: $red; }
+  &-result h3 { margin: 0 0 0.5rem; font-size: 1.5rem; font-weight: 800; }
+  &-result p { color: $muted; margin: 0.35rem 0; font-size: 1.05rem; }
+  &-result-ref { margin-top: 1rem; }
+
+  // ---- small screens (narrow phones) ----
+  @media (max-width: 480px) {
+    padding: 1.1rem;
+    font-size: 16px;
+    border-radius: 1rem;
+
+    // Step bar: numbered dots only — the slide titles already name each step,
+    // and four wrapping labels overflow a ~320px viewport.
+    &-steps { margin-bottom: 1rem; }
+    &-step-no { width: 34px; height: 34px; font-size: 0.95rem; }
+    &-step.is-active &-step-no { box-shadow: 0 0 0 4px var(--pw-accent-soft); }
+    &-step-sep { margin-top: 17px; min-width: 8px; }
+    &-step-label { display: none; }
+
+    &-summary:not(:empty) { flex-wrap: wrap; padding: 0.7rem 0.9rem; gap: 0.4rem 0.75rem; }
+    &-sum-text { font-size: 0.85rem; }
+    &-sum-price { font-size: 1.05rem; }
+
+    &-unitname-thumb { width: 40px; height: 40px; }
+    &-unitname-text { font-size: 1.2rem; }
+
+    &-title { font-size: 1.2rem; }
+    // On phones let the page scroll instead of forcing a fixed inner height.
+    &-slides { height: auto; min-height: 20rem; overflow: visible; }
+
+    &-slot { padding: 0.9rem 1rem; font-size: 1rem; }
+    &-slot-was { font-size: 0.8em; }
+
+    &-total-row { font-size: 1.1rem; }
+    &-total-row strong { font-size: 1.25rem; }
+    &-fields input { font-size: 1rem; }
+    &-next, &-pay { font-size: 1.05rem; padding: 0.95rem; }
+
+    &-unit-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 0.8rem; }
+    &-unit-name { font-size: 1rem; padding: 0.7rem 0.85rem; }
+  }
+}
+
+// ---- wizard animations ----
+@keyframes pw-wiz-slide-in-right {
+  from { opacity: 0; transform: translateX(32px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+@keyframes pw-wiz-slide-in-left {
+  from { opacity: 0; transform: translateX(-32px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+@keyframes pw-wiz-dot-pop {
+  0%   { transform: scale(0.5); }
+  60%  { transform: scale(1.16); }
+  100% { transform: scale(1); }
+}
+@keyframes pw-wiz-sep-fill {
+  from { transform: scaleX(0); }
+  to   { transform: scaleX(1); }
+}
+@keyframes pw-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pw-wiz-slide.is-anim-fwd,
+  .pw-wiz-slide.is-anim-back,
+  .pw-wiz-step-no--pop,
+  .pw-wiz-step-sep.is-filling::after { animation: none; }
+}
