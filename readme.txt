@@ -4,7 +4,7 @@ Tags: booking, wellness, appointments, calendar, availability
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -95,6 +95,9 @@ Deactivating keeps your settings. Permanently deleting the plugin automatically 
 
 == Changelog ==
 
+= 1.1.0 =
+* Security hardening: the sync endpoints (bookings, staff appointments, key validation) now require every request to carry a fresh HMAC signature from the PriveWellness platform, on top of the existing connection key. Signed requests expire after 5 minutes, so captured requests cannot be replayed.
+
 = 1.0.0 =
 * First public release.
 * Two-way synchronisation of appointments with the PriveWellness platform.
@@ -106,6 +109,9 @@ Deactivating keeps your settings. Permanently deleting the plugin automatically 
 * Adapter architecture for extensibility to more booking systems.
 
 == Upgrade Notice ==
+
+= 1.1.0 =
+Sync endpoints now require signed requests from the PriveWellness platform. No action needed; reconnecting is not required.
 
 = 1.0.0 =
 First public release.

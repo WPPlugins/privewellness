@@ -82,14 +82,20 @@ class Booking
 
     public function validate_key(WP_REST_Request $request): WP_REST_Response
     {
-        if ($this->is_valid_api_key($request)) {
-            $adapter = $this->adapterFactory->getActiveAdapter();
-            return new WP_REST_Response([
-                'valid'          => true,
-                'booking_system' => $adapter ? $adapter->getName() : null,
-            ], 200);
+        if (!$this->key_matches($request)) {
+            return new WP_REST_Response(['valid' => false, 'message' => 'invalid_key'], 403);
         }
-        return new WP_REST_Response(['valid' => false, 'message' => 'invalid_key'], 403);
+
+        if (!$this->is_signature_valid($request)) {
+            return new WP_REST_Response(['valid' => false, 'message' => 'invalid_signature'], 403);
+        }
+
+        $adapter = $this->adapterFactory->getActiveAdapter();
+
+        return new WP_REST_Response([
+            'valid'          => true,
+            'booking_system' => $adapter ? $adapter->getName() : null,
+        ], 200);
     }
 
     public function handle_booking(WP_REST_Request $request): WP_REST_Response
@@ -224,8 +230,39 @@ class Booking
 
     private function is_valid_api_key(WP_REST_Request $request): bool
     {
-        $key = sanitize_text_field($request->get_header('x-api-key'));
+        return $this->key_matches($request) && $this->is_signature_valid($request);
+    }
+
+    private function key_matches(WP_REST_Request $request): bool
+    {
+        $key = sanitize_text_field((string) $request->get_header('x-api-key'));
         $stored = get_option(Settings::OPTION_KEY);
         return $stored && hash_equals($stored, $key);
+    }
+
+    /**
+     * Requests must carry a fresh HMAC signature over the request itself,
+     * proving they were built by the PriveWellness platform just now. The
+     * connection key alone (e.g. lifted from a captured request) is not
+     * enough, and a captured signature expires after the replay window.
+     *
+     * Message: "{timestamp}\n{METHOD}\n{route}\n{body}", HMAC-SHA256 keyed
+     * with the connection key. Window is ±5 minutes, filterable via
+     * `privewellness_signature_ttl` for hosts with clock drift.
+     */
+    private function is_signature_valid(WP_REST_Request $request): bool
+    {
+        $stored = (string) get_option(Settings::OPTION_KEY);
+        $timestamp = sanitize_text_field((string) $request->get_header('x-pw-timestamp'));
+        $signature = strtolower(sanitize_text_field((string) $request->get_header('x-pw-signature')));
+
+        $ttl = (int) apply_filters('privewellness_signature_ttl', 5 * MINUTE_IN_SECONDS);
+        if ($stored === '' || $timestamp === '' || $signature === '' || abs(time() - (int) $timestamp) > $ttl) {
+            return false;
+        }
+
+        $message = $timestamp . "\n" . $request->get_method() . "\n" . $request->get_route() . "\n" . $request->get_body();
+
+        return hash_equals(hash_hmac('sha256', $message, $stored), $signature);
     }
 }
