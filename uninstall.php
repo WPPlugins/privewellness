@@ -21,3 +21,9 @@ foreach ($privewellness_options as $privewellness_option) {
     delete_option($privewellness_option);
     delete_site_option($privewellness_option);
 }
+
+// Remove the sync audit-log table and its scheduled prune.
+global $wpdb;
+$privewellness_log_table = $wpdb->prefix . 'privewellness_sync_log';
+$wpdb->query("DROP TABLE IF EXISTS {$privewellness_log_table}"); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
+wp_clear_scheduled_hook('privewellness_sync_log_prune');

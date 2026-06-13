@@ -75,6 +75,16 @@ class Booking
     public function validate_api_key(WP_REST_Request $request)
     {
         if (!$this->is_valid_api_key($request)) {
+            $reason = $this->key_matches($request) ? 'Ongeldige handtekening' : 'Ongeldige sleutel';
+            SyncLog::record(
+                SyncLog::DIRECTION_IN,
+                'Geweigerd',
+                SyncLog::STATUS_REJECTED,
+                403,
+                $request->get_route(),
+                $reason
+            );
+
             return new WP_Error('unauthorized', 'Invalid or missing API key', ['status' => 403]);
         }
         return true;
@@ -83,14 +93,20 @@ class Booking
     public function validate_key(WP_REST_Request $request): WP_REST_Response
     {
         if (!$this->key_matches($request)) {
+            SyncLog::record(SyncLog::DIRECTION_IN, 'Sleutel valideren', SyncLog::STATUS_REJECTED, 403, '', 'Ongeldige sleutel');
+
             return new WP_REST_Response(['valid' => false, 'message' => 'invalid_key'], 403);
         }
 
         if (!$this->is_signature_valid($request)) {
+            SyncLog::record(SyncLog::DIRECTION_IN, 'Sleutel valideren', SyncLog::STATUS_REJECTED, 403, '', 'Ongeldige handtekening');
+
             return new WP_REST_Response(['valid' => false, 'message' => 'invalid_signature'], 403);
         }
 
         $adapter = $this->adapterFactory->getActiveAdapter();
+
+        SyncLog::record(SyncLog::DIRECTION_IN, 'Sleutel valideren', SyncLog::STATUS_SUCCESS, 200);
 
         return new WP_REST_Response([
             'valid'          => true,
@@ -128,6 +144,8 @@ class Booking
         $nonce = isset($params['nonce']) ? sanitize_text_field($params['nonce']) : '';
 
         if ($nonce === '' || !(new Settings($this->adapterFactory))->is_connect_secret_valid($nonce)) {
+            SyncLog::record(SyncLog::DIRECTION_IN, 'Koppelen', SyncLog::STATUS_REJECTED, 403, '', 'Ongeldige of ontbrekende koppelcode');
+
             return new WP_Error('forbidden', 'Invalid or missing connect code', ['status' => 403]);
         }
 
@@ -150,6 +168,8 @@ class Booking
 
         $settings = new Settings($this->adapterFactory);
         if (!$settings->validate_and_consume_connect_secret($nonce)) {
+            SyncLog::record(SyncLog::DIRECTION_IN, 'Koppelen', SyncLog::STATUS_REJECTED, 403, '', 'Ongeldige of verlopen koppelcode');
+
             return new WP_REST_Response(['success' => false, 'message' => 'Invalid or expired connect code'], 403);
         }
 
@@ -165,6 +185,15 @@ class Booking
             $adapter->onActivation($uuid);
         }
 
+        SyncLog::record(
+            SyncLog::DIRECTION_IN,
+            'Koppelen',
+            SyncLog::STATUS_SUCCESS,
+            200,
+            $uuid,
+            $adapter ? $adapter->getName() : ''
+        );
+
         return new WP_REST_Response(['success' => true, 'message' => 'Connected successfully'], 200);
     }
 
@@ -178,6 +207,17 @@ class Booking
         $fromDate = sanitize_text_field($request->get_param('from_date'));
         $data = $adapter->getStaffAppointments($fromDate ?: null);
         $data['booking_system'] = $adapter->getName();
+
+        $appointmentCount = isset($data['appointments']) && is_array($data['appointments']) ? count($data['appointments']) : 0;
+        SyncLog::record(
+            SyncLog::DIRECTION_IN,
+            'Beschikbaarheid opgehaald',
+            SyncLog::STATUS_SUCCESS,
+            200,
+            $fromDate ? 'vanaf ' . $fromDate : '',
+            /* translators: %d: number of appointments returned */
+            sprintf('%d afspraken', $appointmentCount)
+        );
 
         return new WP_REST_Response($data);
     }
@@ -199,10 +239,21 @@ class Booking
         ];
 
         if (!$data['start_date'] || !$data['end_date'] || !$data['customer_email'] || !$data['customer_name']) {
+            SyncLog::record(SyncLog::DIRECTION_IN, 'Boeking aangemaakt', SyncLog::STATUS_ERROR, 400, '', 'Ontbrekende gegevens');
+
             return new WP_REST_Response(['error' => 'Missing required data'], 400);
         }
 
         $result = $adapter->createAppointment($data);
+
+        SyncLog::record(
+            SyncLog::DIRECTION_IN,
+            'Boeking aangemaakt',
+            SyncLog::STATUS_SUCCESS,
+            201,
+            (string) ($result['appointment_id'] ?? ''),
+            $adapter->getName()
+        );
 
         return new WP_REST_Response([
             'status'         => 'booking_created',
@@ -218,12 +269,18 @@ class Booking
         $appointmentId = (int) ($params['appointment_id'] ?? 0);
 
         if (!$appointmentId) {
+            SyncLog::record(SyncLog::DIRECTION_IN, 'Boeking verwijderd', SyncLog::STATUS_ERROR, 400, '', 'Ontbrekende appointment_id');
+
             return new WP_REST_Response(['error' => 'Missing appointment_id'], 400);
         }
 
         if ($adapter->deleteAppointment($appointmentId)) {
+            SyncLog::record(SyncLog::DIRECTION_IN, 'Boeking verwijderd', SyncLog::STATUS_SUCCESS, 204, (string) $appointmentId, $adapter->getName());
+
             return new WP_REST_Response(['status' => 'deleted', 'appointment_id' => $appointmentId], 204);
         }
+
+        SyncLog::record(SyncLog::DIRECTION_IN, 'Boeking verwijderd', SyncLog::STATUS_ERROR, 400, (string) $appointmentId, 'Niet gevonden of niet verwijderbaar');
 
         return new WP_REST_Response(['error' => 'Appointment not found or could not be deleted'], 400);
     }

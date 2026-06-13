@@ -18,6 +18,10 @@ class Plugin
         (new Booking($factory))->register();
         (new Shortcode())->register();
         (new Proxy())->register();
+        (new SyncLogAdmin())->register();
+
+        // Daily housekeeping for the sync audit log (prune old rows).
+        add_action(SyncLog::PRUNE_HOOK, [SyncLog::class, 'prune']);
 
         $adapter = $factory->getActiveAdapter();
         if ($adapter) {
@@ -43,10 +47,13 @@ class Plugin
     public static function activate(): void
     {
         Settings::on_activation();
+        SyncLog::install();
+        SyncLog::schedule_prune();
     }
 
     public static function deactivate(): void
     {
         Settings::on_deactivation();
+        SyncLog::unschedule_prune();
     }
 }

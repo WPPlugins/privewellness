@@ -314,7 +314,7 @@ class BookneticAdapter implements BookingAdapterInterface
         // on the booking-save for reliable delivery. wp_remote_post returns
         // a WP_Error on failure rather than throwing, so a down endpoint
         // never breaks the Booknetic booking flow.
-        wp_remote_post($callbackUrl, [
+        $response = wp_remote_post($callbackUrl, [
             'headers'  => [
                 'Content-Type' => 'application/json',
                 'X-API-Key'    => $apiKey,
@@ -323,6 +323,28 @@ class BookneticAdapter implements BookingAdapterInterface
             'timeout'  => 5,
             'blocking' => true,
         ]);
+
+        $actionLabel = 'Boeking ' . $event . ' verstuurd';
+        if (is_wp_error($response)) {
+            \PriveWellness\SyncLog::record(
+                \PriveWellness\SyncLog::DIRECTION_OUT,
+                $actionLabel,
+                \PriveWellness\SyncLog::STATUS_ERROR,
+                0,
+                (string) $appointmentId,
+                $response->get_error_message()
+            );
+        } else {
+            $code = (int) wp_remote_retrieve_response_code($response);
+            \PriveWellness\SyncLog::record(
+                \PriveWellness\SyncLog::DIRECTION_OUT,
+                $actionLabel,
+                ($code >= 200 && $code < 300) ? \PriveWellness\SyncLog::STATUS_SUCCESS : \PriveWellness\SyncLog::STATUS_ERROR,
+                $code,
+                (string) $appointmentId,
+                'booknetic'
+            );
+        }
     }
 
     /**
