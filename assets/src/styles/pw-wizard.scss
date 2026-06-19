@@ -12,6 +12,15 @@ $red: #c0392b;
 $danger: #B44F4A;
 $green: #198754;
 
+// Establish the widget's own container context so the `@container (min-width:760px)`
+// width-query below fires in ANY embed. Previously this relied on the host page
+// setting `container-type: inline-size` (the platform unit page does, inline) — so
+// the wide vertical-rail layout never engaged in the WordPress shortcode embed,
+// where the host has no container-type, leaving it stuck in the narrow layout.
+:host {
+  container-type: inline-size;
+}
+
 .pw-wiz {
   --pw-accent: #B48C4A;
   --pw-accent-soft: color-mix(in srgb, var(--pw-accent) 10%, #fff);

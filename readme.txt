@@ -4,7 +4,7 @@ Tags: booking, wellness, appointments, calendar, availability
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.3.0
+Stable tag: 1.3.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -95,6 +95,10 @@ Deactivating keeps your settings. Permanently deleting the plugin automatically 
 
 == Changelog ==
 
+= 1.3.1 =
+* Fix: the wide (vertical step-rail) widget layout now also engages in the shortcode embed — it previously stayed in the narrow layout regardless of the available width.
+* The "Arrangement & extra's" step now appears from the start for units that offer them, instead of popping in after a date is picked.
+
 = 1.3.0 =
 * Arrangementen & extra's in the booking widget: when a unit offers packages or add-ons, the widget shows an "Arrangement & extra's" step — pick a package and any extras, with prices and discounts shown throughout and an itemised cost breakdown before you pay.
 * Redesigned, fully responsive booking widget: a clear vertical step layout on wider screens and a single-column accordion on mobile — the chosen date collapses to a summary, and timeslot, duration, check-in time and guests use compact dropdowns with a sticky total and pay button.
@@ -118,6 +122,9 @@ Deactivating keeps your settings. Permanently deleting the plugin automatically 
 * Adapter architecture for extensibility to more booking systems.
 
 == Upgrade Notice ==
+
+= 1.3.1 =
+Fixes the wide widget layout in the shortcode embed and shows the Arrangement step from the start. No action needed.
 
 = 1.3.0 =
 A redesigned, responsive booking widget with arrangementen & extra's and flexible-duration units. No action needed; reconnecting is not required.

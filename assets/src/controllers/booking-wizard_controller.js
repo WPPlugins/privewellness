@@ -158,7 +158,13 @@ export default class extends Controller {
         try {
             const units = await (await fetch(`${this.baseUrlValue}widget/units`, { headers: { Accept: 'application/json' } })).json();
             const u = (units || []).find((x) => x.uuid === this.uuidValue);
-            if (u) this.setUnitHeader(u.name, u.thumbnail);
+            if (u) {
+                this.setUnitHeader(u.name, u.thumbnail);
+                // Knowing up-front whether this unit offers arrangementen/extra's
+                // lets the step rail include "Arrangement" from the start.
+                this._unitHasOptions = !!u.hasOptions;
+                this.renderChrome();
+            }
         } catch (e) { /* name is non-essential */ }
     }
 
@@ -178,6 +184,7 @@ export default class extends Controller {
     // Pencil → back to the unit picker, resetting the in-progress booking.
     changeUnit() {
         this.uuidValue = '';
+        this._unitHasOptions = false;
         this.state.dateIso = null;
         this.state.dateDisplay = null;
         this.state.ctx = null;
@@ -209,15 +216,16 @@ export default class extends Controller {
             const thumb = u.thumbnail
                 ? `<span class="pw-wiz-unit-thumb" style="background-image:url('${esc(u.thumbnail)}')"></span>`
                 : '<span class="pw-wiz-unit-thumb pw-wiz-unit-thumb-empty"></span>';
-            return `<button type="button" class="pw-wiz-unit-card" data-action="booking-wizard#chooseUnit" data-unit-uuid="${esc(u.uuid)}" data-unit-name="${esc(u.name)}" data-unit-thumb="${esc(u.thumbnail || '')}">${thumb}<span class="pw-wiz-unit-name">${esc(u.name)}</span></button>`;
+            return `<button type="button" class="pw-wiz-unit-card" data-action="booking-wizard#chooseUnit" data-unit-uuid="${esc(u.uuid)}" data-unit-name="${esc(u.name)}" data-unit-thumb="${esc(u.thumbnail || '')}" data-unit-has-options="${u.hasOptions ? '1' : ''}">${thumb}<span class="pw-wiz-unit-name">${esc(u.name)}</span></button>`;
         }).join('');
         this.unitsTarget.innerHTML = `<h3 class="pw-wiz-title">Kies een ruimte</h3><div class="pw-wiz-unit-grid">${cards}</div>`;
     }
 
     // Bind the chosen unit to the calendar and start the wizard — no reload.
     chooseUnit(event) {
-        const { unitUuid, unitName, unitThumb } = event.currentTarget.dataset;
+        const { unitUuid, unitName, unitThumb, unitHasOptions } = event.currentTarget.dataset;
         this.uuidValue = unitUuid;
+        this._unitHasOptions = unitHasOptions === '1';
         this.setUnitHeader(unitName, unitThumb);
 
         // Point the (already-rendered) calendar at this unit and (re)build it.
@@ -278,6 +286,9 @@ export default class extends Controller {
 
     _hasOptions() {
         if (this.hasOptionsHintValue && this.optionsHintValue) return true;
+        // Known up-front from widget/units (hasOptions), so the Arrangement step
+        // shows from step 1 instead of popping in once a date's data loads.
+        if (this._unitHasOptions) return true;
         const c = this.state.ctx || {};
         return !!c.enabled && (((c.arrangements || []).length > 0) || ((c.extras || []).length > 0));
     }
