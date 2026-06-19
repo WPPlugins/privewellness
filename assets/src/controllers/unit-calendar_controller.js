@@ -164,8 +164,9 @@ export default class extends Controller {
         if (dateStr) this.selectDate(dateStr);
     }
 
-    // Click on an adjacent-month day: jump to that month and, once its
-    // availability is loaded, auto-select the day (showing the prices button).
+    // Click on an adjacent-month day: jump to that month so its prices load. The
+    // guest then picks a day in the new month — we don't auto-select (that would
+    // skip straight to the next step without showing the month's prices).
     outerClicked(event) {
         const dateStr = event.currentTarget.getAttribute('data-date');
         if (!dateStr) return;
@@ -177,7 +178,6 @@ export default class extends Controller {
 
         this.viewYear = target.getFullYear();
         this.viewMonth = target.getMonth();
-        this.pendingSelect = dateStr;
         this.afterMonthChange();
     }
 

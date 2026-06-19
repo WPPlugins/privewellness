@@ -9,12 +9,19 @@ import { Controller } from '@hotwired/stimulus';
 // JSON widget/timeslots endpoint for slot data. The booking + payment logic
 // stays server-side; this only renders the UI and posts the same fields.
 
-const STEPS = [
-    { key: 'date', label: 'Datum' },
-    { key: 'slot', label: 'Tijd & gasten' },
-    { key: 'details', label: 'Gegevens' },
-    { key: 'payment', label: 'Betaling' },
-];
+// The "Arrangement & extra's" step (key 'options') is inserted only when the unit
+// has arrangementen/extra's enabled — see steps().
+const STEP_DATE = { key: 'date', label: 'Datum' };
+const STEP_SLOT = { key: 'slot', label: 'Tijd & gasten' };
+const STEP_OPTIONS = { key: 'options', label: 'Arrangement' };
+const STEP_DETAILS = { key: 'details', label: 'Gegevens' };
+const STEP_PAYMENT = { key: 'payment', label: 'Betaling' };
+// Mobile only: guests get their own collapsible step (matches the native app).
+const STEP_GASTEN = { key: 'gasten', label: 'Gasten' };
+
+// Below this host width the wizard switches to the single-column mobile layout
+// (date collapses to a summary; the rest stack as a form with dropdowns).
+const MOBILE_MAX = 760;
 
 const MONTHS_NL = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
 const DAYS_NL = ['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za'];
@@ -28,13 +35,21 @@ function esc(s) {
 }
 
 export default class extends Controller {
-    static targets = ['steps', 'summary', 'back', 'date', 'slot', 'details', 'payment', 'result', 'unitName', 'units', 'head'];
+    static targets = ['steps', 'summary', 'back', 'date', 'slot', 'options', 'details', 'payment', 'result', 'unitName', 'units', 'head'];
     static values = {
         uuid: String,
         baseUrl: String,
         accent: String,
         demoCard: String,     // demo only: example gift card number to show
         demoPincode: String,  // demo only: example gift card pincode to show
+        // When set, the wizard creates the booking and redirects to
+        // `${redirectBase}${reference}` (our own payment page) instead of showing
+        // the inline payment step. Used by the first-party unit-page widget.
+        redirectBase: String,
+        // When the unit is known up-front to offer arrangementen/extra's, show the
+        // Arrangement step from the start so it doesn't pop into the indicator once
+        // the date's data loads.
+        optionsHint: Boolean,
     };
 
     initialize() {
@@ -50,6 +65,8 @@ export default class extends Controller {
             duration: null,         // chosen duration (minutes) for flexible units
             extraGuests: 0,
             extraChildren: 0,
+            arrangementId: null,    // chosen arrangement (default = cheapest)
+            extras: {},             // { extraId: quantity }
             customer: { firstName: '', lastName: '', emailAddress: '', phoneNumber: '' },
             reference: null,
         };
@@ -62,12 +79,50 @@ export default class extends Controller {
             this.element.style.setProperty('--pw-accent', this.accentValue);
         }
 
+        // A shared "Volgende" button pinned in the nav next to Terug (so it's
+        // sticky at the bottom of the card). Its label/action/disabled are set per
+        // step in renderChrome(); the slides no longer render their own next button.
+        if (this.hasBackTarget) {
+            this._nextBtn = document.createElement('button');
+            this._nextBtn.type = 'button';
+            this._nextBtn.className = 'pw-wiz-nav-next';
+            this._nextBtn.hidden = true;
+            this._nextBtn.addEventListener('click', () => this.navNext());
+            this.backTarget.parentElement.appendChild(this._nextBtn);
+        }
+
         // Listen for the calendar's date pick here rather than via a declarative
         // data-action: the action's `event->controller#method` syntax contains a
         // `>` that WordPress' wptexturize mistakes for the tag end, corrupting the
         // markup. Wiring it in JS keeps that `>` out of the server-rendered HTML.
         this._onDate = (e) => this.onDateSelected(e);
         this.element.addEventListener('unit-calendar:dateSelected', this._onDate);
+
+        // Mobile single-column layout: a dedicated container for the stacked form
+        // (date summary + dropdowns + Gasten + options + contact) plus a sticky
+        // total/pay bar. Both are hidden on desktop (CSS) and only populated when
+        // the host is narrow — see renderMobile(). The date calendar stays in its
+        // own slide so the unit-calendar controller is never torn down.
+        if (this.hasDateTarget) {
+            const slides = this.dateTarget.closest('.pw-wiz-slides');
+            this._mobileEl = document.createElement('div');
+            this._mobileEl.className = 'pw-wiz-mobile';
+            this._mobileEl.hidden = true;
+            if (slides && slides.parentElement) slides.parentElement.insertBefore(this._mobileEl, slides.nextSibling);
+
+            this._mobileBar = document.createElement('div');
+            this._mobileBar.className = 'pw-wiz-mobar';
+            this._mobileBar.hidden = true;
+            this.element.appendChild(this._mobileBar);
+
+            // Re-render on a breakpoint cross (offcanvas opens, window resizes).
+            this._lastMobile = this._mobile();
+            this._ro = new ResizeObserver(() => {
+                const m = this._mobile();
+                if (m !== this._lastMobile) { this._lastMobile = m; this._repaint(); }
+            });
+            this._ro.observe(this._host());
+        }
 
         // Whether a unit picker is available (no fixed uuid) — drives the
         // "change unit" pencil in the header.
@@ -180,17 +235,75 @@ export default class extends Controller {
 
     disconnect() {
         if (this._onDate) this.element.removeEventListener('unit-calendar:dateSelected', this._onDate);
+        if (this._ddOutside) document.removeEventListener('click', this._ddOutside);
+        if (this._ro) this._ro.disconnect();
+    }
+
+    // True once a date is chosen on mobile and we're in the stacked-form phase
+    // (i.e. not editing the date, not on the unit picker / payment / result).
+    _mobileForm() {
+        return this._mobile()
+            && !!this.state.dateIso
+            && !this._mobileEditDate
+            && ['slot', 'gasten', 'options', 'details'].includes(this.step);
+    }
+
+    // Re-render after a layout (breakpoint) switch: rebuild whichever view the
+    // new layout needs for the current step.
+    _repaint() {
+        this.element.classList.toggle('pw-is-mobile', this._mobile());
+        this.showOnly(this.step);
+        this.renderChrome();
+        if (this.step === 'slot' || this.step === 'gasten' || this.step === 'options') this.renderSlotSlide();
+        if (this.step === 'details') this.renderDetailsSlide();
     }
 
     // --- step navigation / chrome ---------------------------------------
+
+    // The active step list — the Arrangement step only exists when the unit's
+    // company has arrangementen/extra's and at least one is offered.
+    steps() {
+        const list = [STEP_DATE, STEP_SLOT];
+        if (this._hasOptions()) list.push(STEP_OPTIONS);
+        list.push(STEP_DETAILS);
+        // Redirect mode hands off to our own payment page, so there's no inline
+        // Betaling step.
+        if (!this._redirectMode()) list.push(STEP_PAYMENT);
+        return list;
+    }
+
+    _redirectMode() {
+        return this.hasRedirectBaseValue && !!this.redirectBaseValue;
+    }
+
+    _hasOptions() {
+        if (this.hasOptionsHintValue && this.optionsHintValue) return true;
+        const c = this.state.ctx || {};
+        return !!c.enabled && (((c.arrangements || []).length > 0) || ((c.extras || []).length > 0));
+    }
+
+    _host() {
+        const root = this.element.getRootNode();
+        return (root && root.host) || this.element;
+    }
+
+    // Narrow host (the mobile sheet) → single-column accordion layout. A hidden
+    // host (offsetWidth 0, e.g. the offcanvas before it opens) counts as mobile.
+    _mobile() {
+        const w = this._host().offsetWidth;
+        return w === 0 ? true : w < MOBILE_MAX;
+    }
 
     showOnly(step) {
         // Fixed height during the booking flow so screens don't jump; the unit
         // picker keeps its natural height (it's the entry screen).
         this.element.classList.toggle('is-flow', step !== 'units');
+        this.element.classList.toggle('pw-is-mobile', this._mobile());
+
+        if (this._mobile()) { this.showOnlyMobile(step); return; }
 
         const dir = this._slideDir === 'back' ? 'is-anim-back' : 'is-anim-fwd';
-        ['units', 'date', 'slot', 'details', 'payment', 'result'].forEach((s) => {
+        ['units', 'date', 'slot', 'options', 'details', 'payment', 'result'].forEach((s) => {
             const cap = s.charAt(0).toUpperCase() + s.slice(1);
             if (!this[`has${cap}Target`]) return;
             const el = this[`${s}Target`];
@@ -202,6 +315,248 @@ export default class extends Controller {
                 el.classList.add(dir);
             }
         });
+    }
+
+    // === Mobile single-column layout ===================================
+    // Date collapses to a summary; the rest stack as a form with dropdowns and a
+    // sticky total/pay bar. Reuses the same state as the desktop rail.
+
+    showOnlyMobile(step) {
+        // A full slide shows only for: unit picker, payment, result, or the date
+        // calendar while picking/editing the date. Otherwise the stacked form.
+        let slide = null;
+        if (step === 'units') slide = 'units';
+        else if (step === 'payment') slide = 'payment';
+        else if (step === 'result') slide = 'result';
+        else if (!this.state.dateIso || this._mobileEditDate) slide = 'date';
+
+        ['units', 'date', 'slot', 'options', 'details', 'payment', 'result'].forEach((s) => {
+            const cap = s.charAt(0).toUpperCase() + s.slice(1);
+            if (this[`has${cap}Target`]) this[`${s}Target`].hidden = s !== slide;
+        });
+
+        const form = slide === null;
+        if (this._mobileEl) this._mobileEl.hidden = !form;
+        if (this._mobileBar) this._mobileBar.hidden = !form;
+        if (form) this.renderMobile();
+    }
+
+    renderMobile() {
+        if (!this._mobileEl || !this._mobile() || this._mobileEl.hidden) return;
+        this._mobileEl.innerHTML = this.mobileFormHtml();
+        // Contact inputs update state without a re-render (no data-action: the `->`
+        // gets mangled by WordPress' wptexturize).
+        this._mobileEl.querySelectorAll('input[data-field]').forEach((inp) => {
+            inp.addEventListener('input', () => {
+                this.state.customer[inp.dataset.field] = inp.value;
+            });
+        });
+        this.renderMobileBar();
+    }
+
+    mobileFormHtml() {
+        const s = this.state;
+        const pencil = '<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34a.9959.9959 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"></path></svg>';
+        let n = 1; // ① Datum (rendered as a done summary below)
+        const head = (title) => `<div class="pw-wiz-mhead"><span class="pw-wiz-mno">${++n}</span><span class="pw-wiz-mtitle">${esc(title)}</span></div>`;
+
+        // ① Datum — collapsed summary + pencil
+        let html = `<div class="pw-wiz-mstep pw-wiz-mstep-done">
+            <div class="pw-wiz-mhead"><span class="pw-wiz-mno pw-wiz-mno-done">&#10003;</span><span class="pw-wiz-mtitle">Datum</span></div>
+            <div class="pw-wiz-msummary"><span>${esc(this.formatDate(s.dateIso))}</span>
+            <button type="button" class="pw-wiz-medit" data-action="booking-wizard#editDate" aria-label="Wijzig datum">${pencil}</button></div>
+        </div>`;
+
+        // ② Tijdslot
+        html += `<div class="pw-wiz-mstep">${head('Kies een tijdslot')}${this._mobileSlotSection()}</div>`;
+
+        // ③ Gasten
+        const guests = this._mobileGuestsSection();
+        if (guests) html += `<div class="pw-wiz-mstep">${head('Gasten')}${guests}</div>`;
+
+        // ④ Arrangement & extra's
+        if (this._hasOptions()) {
+            html += `<div class="pw-wiz-mstep">${head("Arrangement & extra's")}${this.optionsInnerHtml()}</div>`;
+        }
+
+        // ⑤ Contactgegevens
+        const c = s.customer;
+        html += `<div class="pw-wiz-mstep">${head('Contactgegevens')}
+            <div class="pw-wiz-fields">
+                <label>Voornaam<input type="text" data-field="firstName" value="${esc(c.firstName)}" minlength="2" required></label>
+                <label>Achternaam<input type="text" data-field="lastName" value="${esc(c.lastName)}" minlength="2" required></label>
+                <label>E-mailadres<input type="email" data-field="emailAddress" value="${esc(c.emailAddress)}" required></label>
+                <label>Telefoonnummer<input type="text" data-field="phoneNumber" value="${esc(c.phoneNumber)}" required></label>
+            </div>
+            <p class="pw-wiz-error" hidden></p>
+        </div>`;
+
+        return html;
+    }
+
+    // Price tag for a dropdown option/value, showing the voordeel discount
+    // (struck-through original + green) when there is one.
+    _priceTag(cents, orig) {
+        return orig
+            ? `<span class="pw-wiz-slot-price is-discounted"><span class="pw-wiz-slot-was">${euro(orig)}</span>${euro(cents)}</span>`
+            : `<span class="pw-wiz-slot-price">${euro(cents)}</span>`;
+    }
+
+    // Selected-slot text for a dropdown toggle: time + (discounted) price.
+    _slotToggleText(slot) {
+        return `${esc(slot.label)} ${this._priceTag(slot.priceCents, slot.originalPriceCents)}`;
+    }
+
+    _mobileSlotSection() {
+        const ctx = this.state.ctx || {};
+        const opt = (action, time, cents, orig, attrs) =>
+            `<button type="button" class="pw-wiz-dd-opt${attrs.sel || ''}" data-action="booking-wizard#${action}"${attrs.data}><span class="pw-wiz-dd-opt-label">${time}</span>${this._priceTag(cents, orig)}</button>`;
+
+        if (ctx.type === 'flexible_timeslots') {
+            let html = '';
+            // Voordeeltijden (discounted fixed windows): a dropdown above the
+            // duration. Picking one clears the duration and vice versa.
+            const voordeel = ctx.slots || [];
+            const voordeelActive = this.state.slot && !this.state.slot.flexSlotId;
+            if (voordeel.length) {
+                const opts = voordeel.map((sl) => {
+                    const sel = voordeelActive && this.state.slot.id === String(sl.id) ? ' is-active' : '';
+                    const sub = sl.sublabel ? ` <span class="pw-wiz-dd-opt-sub">· ${esc(sl.sublabel)}</span>` : '';
+                    return opt('mobilePickSlot', `${esc(sl.label)}${sub}`, sl.priceCents, sl.originalPriceCents, { sel, data: ` data-slot-id="${esc(String(sl.id))}" data-slot-price="${sl.priceCents}" data-orig="${sl.originalPriceCents || ''}" data-label="${esc(sl.label)}"` });
+                }).join('');
+                html += this.mobileDd('voordeel', 'Voordeeltijd', voordeelActive ? this._slotToggleText(this.state.slot) : 'Geen voordeeltijd', opts);
+                html += '<div class="pw-wiz-mor">of kies een duur</div>';
+            }
+            const durations = ctx.durations || [];
+            const chosenDur = durations.find((d) => d.minutes === this.state.duration);
+            // "From" price for a duration = its cheapest check-in (discount-aware).
+            const durPrice = (d) => {
+                let min = null, minOrig = null;
+                (d.checkInTimes || []).forEach((t) => { if (min === null || t.priceCents < min) { min = t.priceCents; minOrig = t.originalPriceCents; } });
+                return min === null ? '' : this._priceTag(min, minOrig);
+            };
+            const durOpts = durations.map((d) =>
+                `<button type="button" class="pw-wiz-dd-opt${this.state.duration === d.minutes ? ' is-active' : ''}" data-action="booking-wizard#mobilePickDuration" data-minutes="${d.minutes}"><span class="pw-wiz-dd-opt-label">${esc(d.label)}</span>${durPrice(d)}</button>`).join('');
+            html += this.mobileDd('dur', 'Duur', chosenDur ? `${esc(chosenDur.label)} ${durPrice(chosenDur)}` : 'Kies een duur…', durOpts);
+            if (chosenDur) {
+                const checkinActive = this.state.slot && this.state.slot.flexSlotId;
+                const tOpts = (chosenDur.checkInTimes || []).map((t) => {
+                    const id = `${chosenDur.minutes}-${t.time}`;
+                    const sel = checkinActive && this.state.slot.id === id ? ' is-active' : '';
+                    return opt('mobilePickCheckin', esc(t.time), t.priceCents, t.originalPriceCents, { sel, data: ` data-slot-id="${id}" data-flex-slot-id="${t.slotId}" data-check-in-time="${esc(t.time)}" data-slot-price="${t.priceCents}" data-orig="${t.originalPriceCents || ''}" data-label="${esc(t.time + ' · ' + chosenDur.label)}"` });
+                }).join('');
+                html += this.mobileDd('checkin', 'Inchecktijd', checkinActive ? this._slotToggleText(this.state.slot) : 'Kies een tijd…', tOpts);
+            }
+            return html;
+        }
+        const slots = ctx.slots || [];
+        const opts = slots.map((sl) => {
+            const sel = this.state.slot && this.state.slot.id === String(sl.id) ? ' is-active' : '';
+            return opt('mobilePickSlot', esc(sl.label), sl.priceCents, sl.originalPriceCents, { sel, data: ` data-slot-id="${esc(String(sl.id))}" data-slot-price="${sl.priceCents}" data-orig="${sl.originalPriceCents || ''}" data-label="${esc(sl.label)}"` });
+        }).join('');
+        return this.mobileDd('slot', 'Tijdslot', this.state.slot ? this._slotToggleText(this.state.slot) : 'Kies een tijd…', opts);
+    }
+
+    _mobileGuestsSection() {
+        const ctx = this.state.ctx || {};
+        const maxExtra = ctx.maxExtraGuests || 0;
+        if (maxExtra <= 0) return '';
+        const locked = !this.state.slot;
+        const adultPrice = ctx.extraGuestPriceCents || 0;
+        const childPrice = ctx.extraGuestChildrenPriceCents || 0;
+        // Cumulative surcharge for n extra guests, shown as "+ € x".
+        const sur = (cents) => cents > 0 ? ` <span class="pw-wiz-slot-price">+ ${euro(cents)}</span>` : '';
+        const adults = [];
+        const kids = [];
+        for (let i = 0; i <= maxExtra; i++) {
+            adults.push(`<button type="button" class="pw-wiz-dd-opt${this.state.extraGuests === i ? ' is-active' : ''}" data-action="booking-wizard#mobilePickGuest" data-guest="adult" data-val="${i}"><span class="pw-wiz-dd-opt-label">${2 + i} volwassenen</span>${sur(i * adultPrice)}</button>`);
+            kids.push(`<button type="button" class="pw-wiz-dd-opt${this.state.extraChildren === i ? ' is-active' : ''}" data-action="booking-wizard#mobilePickGuest" data-guest="child" data-val="${i}"><span class="pw-wiz-dd-opt-label">${i} ${i === 1 ? 'kind' : 'kinderen'}</span>${sur(i * childPrice)}</button>`);
+        }
+        const adultVal = `${2 + this.state.extraGuests} volwassenen${sur(this.state.extraGuests * adultPrice)}`;
+        const childVal = `${this.state.extraChildren} ${this.state.extraChildren === 1 ? 'kind' : 'kinderen'}${sur(this.state.extraChildren * childPrice)}`;
+        return this.mobileDd('adults', 'Volwassenen', adultVal, adults.join(''), locked)
+            + this.mobileDd('children', 'Kinderen (< 15 jaar)', childVal, kids.join(''), locked);
+    }
+
+    mobileDd(id, label, valueText, optionsHtml, disabled = false) {
+        const open = this._openDd === id;
+        return `<div class="pw-wiz-field${disabled ? ' is-disabled' : ''}">
+            <span class="pw-wiz-select-label">${esc(label)}</span>
+            <div class="pw-wiz-dd${open ? ' is-open' : ''}">
+                <button type="button" class="pw-wiz-dd-toggle" data-action="booking-wizard#mobileDdToggle" data-dd-id="${id}"${disabled ? ' disabled' : ''}>
+                    <span>${valueText}</span><span class="pw-wiz-dd-caret" aria-hidden="true"></span>
+                </button>
+                <div class="pw-wiz-dd-menu" role="listbox">${optionsHtml}</div>
+            </div>
+        </div>`;
+    }
+
+    renderMobileBar() {
+        if (!this._mobileBar || this._mobileBar.hidden) return;
+        const label = this._redirectMode() ? 'Naar betaling' : 'Betaal nu';
+        const ready = !!this.state.slot;
+        this._mobileBar.innerHTML = `<div class="pw-wiz-mobar-total"><span>Totaal</span><strong>${euro(this.totalCents())}</strong></div>
+            <button type="button" class="pw-wiz-mobar-pay" data-action="booking-wizard#mobilePay"${ready ? '' : ' disabled'}>${label}</button>`;
+    }
+
+    editDate() {
+        this._mobileEditDate = true;
+        this._openDd = null;
+        this.showOnly('date');
+    }
+
+    mobileDdToggle(event) {
+        event.stopPropagation();
+        const id = event.currentTarget.dataset.ddId;
+        this._openDd = this._openDd === id ? null : id;
+        this.renderMobile();
+        if (this._openDd) {
+            this._ddOutside = (e) => {
+                const path = e.composedPath ? e.composedPath() : [];
+                if (!path.some((el) => el.classList && el.classList.contains('pw-wiz-dd'))) {
+                    this._openDd = null;
+                    document.removeEventListener('click', this._ddOutside);
+                    this._ddOutside = null;
+                    this.renderMobile();
+                }
+            };
+            setTimeout(() => document.addEventListener('click', this._ddOutside), 0);
+        }
+    }
+
+    mobilePickSlot(event) {
+        const el = event.currentTarget;
+        this.state.slot = { id: el.dataset.slotId, label: el.dataset.label, priceCents: parseInt(el.dataset.slotPrice, 10), originalPriceCents: el.dataset.orig ? parseInt(el.dataset.orig, 10) : null };
+        this.state.duration = null; // a voordeeltijd/fixed pick clears any duration
+        this._openDd = null;
+        this.renderMobile();
+    }
+
+    mobilePickDuration(event) {
+        this.state.duration = parseInt(event.currentTarget.dataset.minutes, 10);
+        this.state.slot = null;
+        this._openDd = null;
+        this.renderMobile();
+    }
+
+    mobilePickCheckin(event) {
+        const el = event.currentTarget;
+        this.state.slot = { id: el.dataset.slotId, label: el.dataset.label, priceCents: parseInt(el.dataset.slotPrice, 10), originalPriceCents: el.dataset.orig ? parseInt(el.dataset.orig, 10) : null, flexSlotId: el.dataset.flexSlotId, checkInTime: el.dataset.checkInTime };
+        this._openDd = null;
+        this.renderMobile();
+    }
+
+    mobilePickGuest(event) {
+        const el = event.currentTarget;
+        const val = parseInt(el.dataset.val, 10);
+        if (el.dataset.guest === 'adult') this.state.extraGuests = val; else this.state.extraChildren = val;
+        this._openDd = null;
+        this.renderMobile();
+    }
+
+    mobilePay(event) {
+        if (!this.state.slot) return;
+        this.createBooking(event);
     }
 
     goStep(step, pushHistory = true) {
@@ -230,12 +585,13 @@ export default class extends Controller {
     // returns to the calendar). Forward/unvisited steps are not navigable.
     stepClicked(event) {
         const key = event.currentTarget.dataset.stepKey;
-        const targetIdx = STEPS.findIndex((s) => s.key === key);
-        const currentIdx = STEPS.findIndex((s) => s.key === this.step);
+        const steps = this.steps();
+        const targetIdx = steps.findIndex((s) => s.key === key);
+        const currentIdx = steps.findIndex((s) => s.key === this.step);
         if (targetIdx === -1 || currentIdx === -1 || targetIdx >= currentIdx) return;
 
         this.step = key;
-        this.history = STEPS.slice(0, targetIdx).map((s) => s.key);
+        this.history = steps.slice(0, targetIdx).map((s) => s.key);
         this._slideDir = 'back';
         this._stepAnim = true;
         this.showOnly(key);
@@ -243,14 +599,17 @@ export default class extends Controller {
     }
 
     renderChrome() {
+        // Mobile has no step rail / nav buttons — just the sticky total/pay bar.
+        if (this._mobile()) { this.renderMobileBar(); return; }
         // step indicator — dots interleaved with connectors. On a real step
         // change (this._stepAnim) the newly-active dot pops and the connector
         // that was just crossed fills; other renders (guest +/-) stay static.
-        const activeIdx = STEPS.findIndex((s) => s.key === this.step);
-        const idx = activeIdx === -1 ? STEPS.length : activeIdx; // result => all done
+        const steps = this.steps();
+        const activeIdx = steps.findIndex((s) => s.key === this.step);
+        const idx = activeIdx === -1 ? steps.length : activeIdx; // result => all done
         const anim = this._stepAnim;
         const parts = [];
-        STEPS.forEach((s, i) => {
+        steps.forEach((s, i) => {
             const cls = ['pw-wiz-step'];
             if (i < idx) cls.push('is-done');
             if (i === idx) cls.push('is-active');
@@ -263,7 +622,7 @@ export default class extends Controller {
             const attrs = clickable ? ` data-action="click->booking-wizard#stepClicked" data-step-key="${s.key}"` : '';
             const pop = anim && i === idx ? ' pw-wiz-step-no--pop' : '';
             parts.push(`<div class="${cls.join(' ')}"${attrs}><span class="pw-wiz-step-no${pop}">${i < idx ? '✓' : i + 1}</span><span class="pw-wiz-step-label">${esc(s.label)}</span></div>`);
-            if (i < STEPS.length - 1) {
+            if (i < steps.length - 1) {
                 const sep = ['pw-wiz-step-sep'];
                 if (i < idx) sep.push(anim && i === idx - 1 ? 'is-filling' : 'is-filled');
                 parts.push(`<span class="${sep.join(' ')}"></span>`);
@@ -275,16 +634,69 @@ export default class extends Controller {
         // back button: hidden on first step and on the result
         this.backTarget.hidden = this.history.length === 0 || this.step === 'result';
 
-        // running summary
-        const bits = [];
-        if (this.state.dateIso) bits.push(this.formatDate(this.state.dateIso));
-        if (this.state.slot) bits.push(esc(this.state.slot.label));
-        const guests = 2 + this.state.extraGuests + this.state.extraChildren;
-        if (this.state.slot) bits.push(guests + ' ' + (guests === 1 ? 'gast' : 'gasten'));
-        this.summaryTarget.innerHTML = bits.length
-            ? `<span class="pw-wiz-sum-text">${bits.join(' · ')}</span>` +
-              (this.state.slot ? `<span class="pw-wiz-sum-price">${euro(this.totalCents())}</span>` : '')
-            : '';
+        // shared "Volgende" button (pinned in the nav) — label/action per step.
+        if (this._nextBtn) {
+            const cfg = {
+                slot: { label: 'Volgende', disabled: !this.state.slot, fn: 'slotNext' },
+                options: { label: 'Volgende', disabled: false, fn: 'optionsNext' },
+                details: { label: 'Naar betaling', disabled: false, fn: 'createBooking' },
+            }[this.step];
+            this._nextBtn.hidden = !cfg;
+            if (cfg) {
+                this._nextBtn.textContent = cfg.label;
+                this._nextBtn.disabled = !!cfg.disabled;
+                this._nextStepFn = cfg.fn;
+            }
+        }
+
+        // running summary / price breakdown
+        this.renderSummary();
+    }
+
+    navNext() {
+        if (this._nextStepFn === 'createBooking') { this.createBooking({ currentTarget: this._nextBtn }); }
+        else if (this._nextStepFn === 'slotNext') { this.slotNext(); }
+        else if (this._nextStepFn === 'optionsNext') { this.optionsNext(); }
+    }
+
+    // Date · time · guests meta line, then a line-by-line price breakdown
+    // (timeslot, extra guests, arrangement, extra's) and the total.
+    renderSummary() {
+        const s = this.state;
+        if (!s.dateIso) { this.summaryTarget.innerHTML = ''; return; }
+        const c = s.ctx || {};
+
+        const meta = [this.formatDate(s.dateIso)];
+        if (s.slot) meta.push(esc(s.slot.label));
+        const guests = 2 + s.extraGuests + s.extraChildren;
+        if (s.slot) meta.push(guests + ' ' + (guests === 1 ? 'gast' : 'gasten'));
+
+        let html = `<div class="pw-wiz-sum-meta">${meta.join(' · ')}</div>`;
+        if (s.slot) {
+            html += `<div class="pw-wiz-sum-lines">${this._breakdownRowsHtml()}</div>`;
+            html += `<div class="pw-wiz-sum-total"><span>Totaal</span><span>${euro(this.totalCents())}</span></div>`;
+        }
+        this.summaryTarget.innerHTML = html;
+    }
+
+    // Itemised cost rows (tijdslot, extra gasten, arrangement, extra's) — reused by
+    // the side summary and the inline payment step.
+    _breakdownRowsHtml() {
+        const s = this.state;
+        const c = s.ctx || {};
+        if (!s.slot) return '';
+        const row = (label, cents, plus) =>
+            `<div class="pw-wiz-sum-row"><span>${esc(label)}</span><span>${plus && cents > 0 ? '+ ' : ''}${euro(cents)}</span></div>`;
+        let lines = row('Tijdslot', s.slot.priceCents);
+        if (s.extraGuests > 0) lines += row(`${s.extraGuests} extra volwassene${s.extraGuests > 1 ? 'n' : ''}`, s.extraGuests * (c.extraGuestPriceCents || 0));
+        if (s.extraChildren > 0) lines += row(`${s.extraChildren} kind${s.extraChildren > 1 ? 'eren' : ''}`, s.extraChildren * (c.extraGuestChildrenPriceCents || 0));
+        const arr = (c.arrangements || []).find((a) => a.id === s.arrangementId);
+        if (arr && arr.surchargeCents > 0) lines += row(arr.name, arr.surchargeCents, true);
+        (c.extras || []).forEach((e) => {
+            const q = s.extras[e.id] || 0;
+            if (q > 0) lines += row(`${e.name}${q > 1 ? ` × ${q}` : ''}`, e.priceCents * q);
+        });
+        return lines;
     }
 
     formatDate(iso) {
@@ -295,20 +707,27 @@ export default class extends Controller {
     totalCents() {
         if (!this.state.slot) return 0;
         const c = this.state.ctx || {};
-        return this.state.slot.priceCents
+        let total = this.state.slot.priceCents
             + this.state.extraGuests * (c.extraGuestPriceCents || 0)
             + this.state.extraChildren * (c.extraGuestChildrenPriceCents || 0);
+        const arr = (c.arrangements || []).find((a) => a.id === this.state.arrangementId);
+        if (arr) total += arr.surchargeCents;
+        (c.extras || []).forEach((e) => { total += (this.state.extras[e.id] || 0) * e.priceCents; });
+        return total;
     }
 
     // --- step 1: date ----------------------------------------------------
 
     async onDateSelected(event) {
+        this._mobileEditDate = false; // a fresh pick leaves the date-edit mode
         this.state.dateIso = event.detail.iso;
         this.state.dateDisplay = event.detail.display;
         this.state.slot = null;
         this.state.duration = null;
         this.state.extraGuests = 0;
         this.state.extraChildren = 0;
+        this.state.arrangementId = null;
+        this.state.extras = {};
         this.slotTarget.innerHTML = '<div class="pw-wiz-loading"><span class="pw-spinner"></span></div>';
         this.goStep('slot');
         try {
@@ -320,6 +739,9 @@ export default class extends Controller {
         }
         this.preselectCheapest();
         this.renderSlotSlide();
+        // The options are known now — refresh the indicator so the Arrangement
+        // step is in place rather than appearing on the next interaction.
+        this.renderChrome();
     }
 
     // Pre-select the cheapest available option for the chosen date, so the
@@ -329,8 +751,18 @@ export default class extends Controller {
     preselectCheapest() {
         const ctx = this.state.ctx || {};
 
+        // Default arrangement = the cheapest (first), pre-selected like the form.
+        const firstArr = (ctx.arrangements || [])[0];
+        this.state.arrangementId = firstArr ? firstArr.id : null;
+
         if (ctx.type === 'flexible_timeslots') {
             let best = null;
+            // Voordeeltijd fixed slots book via the fixed-slot path (no flexSlotId).
+            (ctx.slots || []).forEach((s) => {
+                if (best === null || s.priceCents < best.priceCents) {
+                    best = { id: String(s.id), label: s.label, priceCents: s.priceCents, originalPriceCents: s.originalPriceCents };
+                }
+            });
             (ctx.durations || []).forEach((d) => {
                 (d.checkInTimes || []).forEach((t) => {
                     if (best === null || t.priceCents < best.priceCents) {
@@ -339,13 +771,16 @@ export default class extends Controller {
                             id: `${d.minutes}-${t.time}`,
                             label: `${t.time} · ${d.label}`,
                             priceCents: t.priceCents,
+                            originalPriceCents: t.originalPriceCents,
+                            flexSlotId: t.slotId,
+                            checkInTime: t.time,
                         };
                     }
                 });
             });
             if (best) {
-                this.state.duration = best.minutes;
-                this.state.slot = { id: best.id, label: best.label, priceCents: best.priceCents };
+                this.state.duration = best.minutes || null;
+                this.state.slot = { id: best.id, label: best.label, priceCents: best.priceCents, originalPriceCents: best.originalPriceCents, flexSlotId: best.flexSlotId, checkInTime: best.checkInTime };
             }
             return;
         }
@@ -353,22 +788,25 @@ export default class extends Controller {
         let best = null;
         (ctx.slots || []).forEach((s) => {
             if (best === null || s.priceCents < best.priceCents) {
-                best = { id: String(s.id), label: s.label, priceCents: s.priceCents };
+                best = { id: String(s.id), label: s.label, priceCents: s.priceCents, originalPriceCents: s.originalPriceCents };
             }
         });
         if (best) {
-            this.state.slot = { id: best.id, label: best.label, priceCents: best.priceCents };
+            this.state.slot = { id: best.id, label: best.label, priceCents: best.priceCents, originalPriceCents: best.originalPriceCents };
         }
     }
 
     // --- step 2: timeslot + guests --------------------------------------
 
     renderSlotSlide() {
+        if (this._mobile()) { this.renderMobile(); return; }
         const ctx = this.state.ctx || {};
         const isFlexible = ctx.type === 'flexible_timeslots';
         let html = '<h3 class="pw-wiz-title">Kies een tijd</h3>';
 
-        const hasOptions = isFlexible ? (ctx.durations || []).length > 0 : (ctx.slots || []).length > 0;
+        const hasOptions = isFlexible
+            ? ((ctx.durations || []).length > 0 || (ctx.slots || []).length > 0)
+            : (ctx.slots || []).length > 0;
         if (!hasOptions) {
             html += '<p class="pw-wiz-error">Geen beschikbare tijden op deze dag. Kies een andere datum.</p>';
             this.slotTarget.innerHTML = html;
@@ -385,7 +823,6 @@ export default class extends Controller {
             html += this.stepper('Kinderen', 'extraChildren', this.state.extraChildren, maxExtra, locked);
         }
 
-        html += `<button type="button" class="pw-wiz-next" data-action="booking-wizard#toDetails"${this.state.slot ? '' : ' disabled'}>Volgende</button>`;
         this.slotTarget.innerHTML = html;
     }
 
@@ -399,17 +836,40 @@ export default class extends Controller {
     // Flexible units: pick a duration first, then a check-in time for it.
     // A dropdown (not chips) so it stays compact with many durations.
     renderFlexibleOptions(ctx) {
+        let html = '';
+
+        // Voordeeltijden: discounted fixed windows on this flexible day. They book
+        // via the fixed-slot path; slotButton omits flexSlotId so createBooking
+        // posts create_booking_form[timeSlot].
+        const voordeel = ctx.slots || [];
+        if (voordeel.length) {
+            html += '<h4 class="pw-wiz-subtitle">Voordeeltijden</h4><div class="pw-wiz-slots pw-wiz-slots--grid">';
+            voordeel.forEach((s) => { html += this.slotButton(s); });
+            html += '</div>';
+        }
+
         const durations = ctx.durations || [];
-        const options = durations.map((d) =>
-            `<option value="${d.minutes}"${this.state.duration === d.minutes ? ' selected' : ''}>${esc(d.label)}</option>`
+        if (!durations.length) {
+            return html;
+        }
+        if (voordeel.length) {
+            html += '<h4 class="pw-wiz-subtitle">Of kies een duur</h4>';
+        }
+        // Custom dropdown (not a native <select>) so it matches the widget styling.
+        const chosenD = durations.find((d) => d.minutes === this.state.duration);
+        const ddOptions = durations.map((d) =>
+            `<button type="button" role="option" class="pw-wiz-dd-opt${this.state.duration === d.minutes ? ' is-active' : ''}" data-action="booking-wizard#pickDurationDd" data-minutes="${d.minutes}">${esc(d.label)}</button>`
         ).join('');
-        let html = `<label class="pw-wiz-select">
+        html += `<div class="pw-wiz-field">
             <span class="pw-wiz-select-label">Duur</span>
-            <select class="pw-wiz-select-input" data-action="change->booking-wizard#pickDuration">
-                <option value="" disabled${this.state.duration ? '' : ' selected'}>Kies een duur…</option>
-                ${options}
-            </select>
-        </label>`;
+            <div class="pw-wiz-dd${this._durationDdOpen ? ' is-open' : ''}">
+                <button type="button" class="pw-wiz-dd-toggle" data-action="booking-wizard#toggleDurationDd" aria-haspopup="listbox" aria-expanded="${this._durationDdOpen ? 'true' : 'false'}">
+                    <span>${chosenD ? esc(chosenD.label) : 'Kies een duur…'}</span>
+                    <span class="pw-wiz-dd-caret" aria-hidden="true"></span>
+                </button>
+                <div class="pw-wiz-dd-menu" role="listbox">${ddOptions}</div>
+            </div>
+        </div>`;
 
         const chosen = durations.find((d) => d.minutes === this.state.duration);
         if (!chosen) {
@@ -423,6 +883,8 @@ export default class extends Controller {
                 sublabel: chosen.label,
                 priceCents: t.priceCents,
                 originalPriceCents: t.originalPriceCents,
+                flexSlotId: t.slotId,
+                checkInTime: t.time,
             });
         });
         return html + '</div>';
@@ -439,17 +901,47 @@ export default class extends Controller {
         const timeHtml = s.sublabel
             ? `${esc(s.label)} <span class="pw-wiz-slot-sub">· ${esc(s.sublabel)}</span>`
             : esc(s.label);
-        return `<button type="button" class="pw-wiz-slot${sel}" data-action="booking-wizard#pickSlot" data-slot-id="${esc(String(s.id))}" data-slot-label="${esc(summaryLabel)}" data-slot-price="${s.priceCents}">
+        // Flexible check-in times also carry the FlexibleTimeslot id + the raw
+        // time so the booking POST can send create_booking_form[minutes]/[checkInTime].
+        const flexAttrs = s.flexSlotId !== undefined && s.flexSlotId !== null
+            ? ` data-flex-slot-id="${esc(String(s.flexSlotId))}" data-check-in-time="${esc(String(s.checkInTime))}"`
+            : '';
+        return `<button type="button" class="pw-wiz-slot${sel}" data-action="booking-wizard#pickSlot" data-slot-id="${esc(String(s.id))}" data-slot-label="${esc(summaryLabel)}" data-slot-price="${s.priceCents}"${flexAttrs}>
             <span class="pw-wiz-slot-time">${timeHtml}</span>
             ${priceHtml}
         </button>`;
     }
 
-    pickDuration(event) {
-        const minutes = parseInt(event.currentTarget.value, 10);
+    toggleDurationDd(event) {
+        event.stopPropagation();
+        if (this._durationDdOpen) { this._closeDurationDd(); return; }
+        this._durationDdOpen = true;
+        this.renderSlotSlide();
+        // Close on the next click outside the dropdown (composedPath pierces the
+        // shadow DOM); deferred so the opening click doesn't immediately close it.
+        this._ddOutside = (e) => {
+            const path = e.composedPath ? e.composedPath() : [];
+            if (!path.some((el) => el.classList && el.classList.contains('pw-wiz-dd'))) {
+                this._closeDurationDd();
+            }
+        };
+        setTimeout(() => document.addEventListener('click', this._ddOutside), 0);
+    }
+
+    _closeDurationDd() {
+        this._durationDdOpen = false;
+        if (this._ddOutside) {
+            document.removeEventListener('click', this._ddOutside);
+            this._ddOutside = null;
+        }
+        if (this.step === 'slot') this.renderSlotSlide();
+    }
+
+    pickDurationDd(event) {
+        const minutes = parseInt(event.currentTarget.dataset.minutes, 10);
         this.state.duration = Number.isNaN(minutes) ? null : minutes;
         this.state.slot = null; // switching duration clears the chosen time
-        this.renderSlotSlide();
+        this._closeDurationDd();
         this.renderChrome();
     }
 
@@ -470,6 +962,8 @@ export default class extends Controller {
             id: el.dataset.slotId,
             label: el.dataset.slotLabel,
             priceCents: parseInt(el.dataset.slotPrice, 10),
+            flexSlotId: el.dataset.flexSlotId,   // undefined for fixed slots
+            checkInTime: el.dataset.checkInTime,
         };
         this.renderSlotSlide();
         this.renderChrome();
@@ -490,7 +984,118 @@ export default class extends Controller {
         this.renderChrome();
     }
 
-    // --- step 3: customer details ---------------------------------------
+    // --- step 3: arrangement & extra's ----------------------------------
+
+    // After the timeslot: go to the Arrangement step when the unit offers any,
+    // otherwise straight to the details step.
+    slotNext() {
+        if (!this.state.slot) return;
+        if (this._hasOptions()) {
+            this.renderOptionsSlide();
+            this.goStep('options');
+        } else {
+            this.renderDetailsSlide();
+            this.goStep('details');
+        }
+    }
+
+    renderOptionsSlide() {
+        if (this._mobile()) { this.renderMobile(); return; }
+        this.optionsTarget.innerHTML = this.optionsInnerHtml();
+    }
+
+    optionsInnerHtml() {
+        const c = this.state.ctx || {};
+        const arrangements = c.arrangements || [];
+        const extras = c.extras || [];
+        // On mobile the step header already says "Arrangement & extra's".
+        let html = this._mobile() ? '' : '<h3 class="pw-wiz-title">Arrangement &amp; extra\'s</h3>';
+
+        if (arrangements.length) {
+            // The shared base (timeslot + extra guests) the arrangement surcharge
+            // stacks on, so each card shows the resulting TOTAL (not the surcharge).
+            const base = this.state.slot
+                ? this.state.slot.priceCents
+                    + this.state.extraGuests * (c.extraGuestPriceCents || 0)
+                    + this.state.extraChildren * (c.extraGuestChildrenPriceCents || 0)
+                : 0;
+            html += '<div class="pw-wiz-slots pw-wiz-arrangements">';
+            arrangements.forEach((a) => {
+                const sel = this.state.arrangementId === a.id ? ' is-selected' : '';
+                const price = `<span class="pw-wiz-slot-price">${euro(base + a.surchargeCents)}</span>`;
+                const desc = a.description ? `<span class="pw-wiz-slot-sub">${esc(a.description)}</span>` : '';
+                html += `<button type="button" class="pw-wiz-slot${sel}" data-action="booking-wizard#pickArrangement" data-arr-id="${a.id}">
+                    <span class="pw-wiz-slot-time">${esc(a.name)}${desc ? ' ' + desc : ''}</span>
+                    ${price}
+                </button>`;
+            });
+            html += '</div>';
+        }
+
+        if (extras.length) {
+            html += '<h4 class="pw-wiz-subtitle">Extra\'s</h4><div class="pw-wiz-extras">';
+            extras.forEach((e) => {
+                const qty = this.state.extras[e.id] || 0;
+                const thumb = e.imageUrl
+                    ? `<span class="pw-wiz-extra-thumb" style="background-image:url('${esc(e.imageUrl)}')"></span>`
+                    : '<span class="pw-wiz-extra-thumb is-empty"></span>';
+                let control;
+                if (e.maxQuantity > 1) {
+                    control = `<span class="pw-wiz-stepper-ctrl">
+                        <button type="button" data-action="booking-wizard#extraMinus" data-extra-id="${e.id}" ${qty <= 0 ? 'disabled' : ''}>−</button>
+                        <span class="pw-wiz-stepper-val">${qty}</span>
+                        <button type="button" data-action="booking-wizard#extraPlus" data-extra-id="${e.id}" data-max="${e.maxQuantity}" ${qty >= e.maxQuantity ? 'disabled' : ''}>+</button>
+                    </span>`;
+                } else {
+                    control = `<button type="button" class="pw-wiz-extra-toggle${qty > 0 ? ' is-on' : ''}" data-action="booking-wizard#toggleExtra" data-extra-id="${e.id}">${qty > 0 ? '✓ Toegevoegd' : 'Toevoegen'}</button>`;
+                }
+                html += `<div class="pw-wiz-extra${qty > 0 ? ' is-on' : ''}">
+                    ${thumb}
+                    <span class="pw-wiz-extra-info"><span class="pw-wiz-extra-name">${esc(e.name)}</span><span class="pw-wiz-extra-price">${euro(e.priceCents)}</span></span>
+                    ${control}
+                </div>`;
+            });
+            html += '</div>';
+        }
+
+        return html;
+    }
+
+    pickArrangement(event) {
+        this.state.arrangementId = parseInt(event.currentTarget.dataset.arrId, 10);
+        this.renderOptionsSlide();
+        this.renderChrome();
+    }
+
+    toggleExtra(event) {
+        const id = parseInt(event.currentTarget.dataset.extraId, 10);
+        if (this.state.extras[id]) { delete this.state.extras[id]; } else { this.state.extras[id] = 1; }
+        this.renderOptionsSlide();
+        this.renderChrome();
+    }
+
+    extraPlus(event) {
+        const id = parseInt(event.currentTarget.dataset.extraId, 10);
+        const max = parseInt(event.currentTarget.dataset.max, 10);
+        this.state.extras[id] = Math.min(max, (this.state.extras[id] || 0) + 1);
+        this.renderOptionsSlide();
+        this.renderChrome();
+    }
+
+    extraMinus(event) {
+        const id = parseInt(event.currentTarget.dataset.extraId, 10);
+        const next = (this.state.extras[id] || 0) - 1;
+        if (next <= 0) { delete this.state.extras[id]; } else { this.state.extras[id] = next; }
+        this.renderOptionsSlide();
+        this.renderChrome();
+    }
+
+    optionsNext() {
+        this.renderDetailsSlide();
+        this.goStep('details');
+    }
+
+    // --- step 4: customer details ---------------------------------------
 
     toDetails() {
         if (!this.state.slot) return;
@@ -499,6 +1104,7 @@ export default class extends Controller {
     }
 
     renderDetailsSlide() {
+        if (this._mobile()) { this.renderMobile(); return; }
         const c = this.state.customer;
         this.detailsTarget.innerHTML = `
             <h3 class="pw-wiz-title">Je gegevens</h3>
@@ -508,8 +1114,7 @@ export default class extends Controller {
                 <label>E-mailadres<input type="email" data-field="emailAddress" value="${esc(c.emailAddress)}" required></label>
                 <label>Telefoonnummer<input type="text" data-field="phoneNumber" value="${esc(c.phoneNumber)}" required></label>
             </div>
-            <p class="pw-wiz-error" data-booking-wizard-target-error hidden></p>
-            <button type="button" class="pw-wiz-next" data-action="booking-wizard#createBooking">Naar betaling</button>`;
+            <p class="pw-wiz-error" data-booking-wizard-target-error hidden></p>`;
         this.detailsTarget.querySelectorAll('input[data-field]').forEach((inp) => {
             inp.addEventListener('input', () => { this.state.customer[inp.dataset.field] = inp.value; });
         });
@@ -517,10 +1122,12 @@ export default class extends Controller {
 
     async createBooking(event) {
         const c = this.state.customer;
-        const errEl = this.detailsTarget.querySelector('.pw-wiz-error');
+        // Error + button live in the mobile form on the stacked layout, the
+        // details slide on the desktop rail.
+        const host = this._mobile() && this._mobileEl ? this._mobileEl : this.detailsTarget;
+        const errEl = host.querySelector('.pw-wiz-error');
         if (c.firstName.trim().length < 2 || c.lastName.trim().length < 2 || !c.emailAddress.includes('@') || c.phoneNumber.trim().length < 4) {
-            errEl.textContent = 'Vul je naam, e-mailadres en telefoonnummer in.';
-            errEl.hidden = false;
+            if (errEl) { errEl.textContent = 'Vul je naam, e-mailadres en telefoonnummer in.'; errEl.hidden = false; }
             return;
         }
         const btn = event.currentTarget;
@@ -528,9 +1135,23 @@ export default class extends Controller {
         btn.textContent = 'Bezig…';
 
         const body = new URLSearchParams();
-        body.set('create_booking_form[timeSlot]', this.state.slot.id);
+        // A chosen duration carries the FlexibleTimeslot id + check-in time; a fixed
+        // slot (fixed unit, OR a voordeeltijd fixed slot on a flexible day) carries
+        // only its slot id.
+        if (this.state.slot.flexSlotId) {
+            body.set('create_booking_form[minutes]', this.state.slot.flexSlotId);
+            body.set('create_booking_form[checkInTime]', this.state.slot.checkInTime);
+        } else {
+            body.set('create_booking_form[timeSlot]', this.state.slot.id);
+        }
         body.set('create_booking_form[extraGuests]', this.state.extraGuests);
-        if ((this.state.ctx.maxExtraGuests || 0) > 0) body.set('create_booking_form[extraGuestsChildren]', this.state.extraChildren);
+        // Only when children were actually chosen — the form's children choices
+        // start at 1, so posting 0 is an invalid choice.
+        if (this.state.extraChildren > 0) body.set('create_booking_form[extraGuestsChildren]', this.state.extraChildren);
+        if (this.state.arrangementId) body.set('create_booking_form[arrangement]', this.state.arrangementId);
+        Object.entries(this.state.extras).forEach(([id, qty]) => {
+            if (qty > 0) body.set(`create_booking_form[extras][${id}]`, qty);
+        });
         body.set('create_booking_form[firstName]', c.firstName);
         body.set('create_booking_form[lastName]', c.lastName);
         body.set('create_booking_form[emailAddress]', c.emailAddress);
@@ -560,6 +1181,13 @@ export default class extends Controller {
             return;
         }
         this.state.reference = data.reference;
+
+        // First-party unit page: hand off to our own payment-overview page.
+        if (this._redirectMode()) {
+            window.location.href = this.redirectBaseValue + data.reference;
+            return;
+        }
+
         this.renderPaymentSlide();
         this.goStep('payment');
     }
@@ -577,6 +1205,7 @@ export default class extends Controller {
 
         this.paymentTarget.innerHTML = `
             <h3 class="pw-wiz-title">Betaling</h3>
+            <div class="pw-wiz-sum-lines pw-wiz-pay-lines">${this._breakdownRowsHtml()}</div>
             <div class="pw-wiz-total-row"><span>Totaal</span><strong>${euro(this.totalCents())}</strong></div>
 
             <details class="pw-wiz-card">

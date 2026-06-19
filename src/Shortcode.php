@@ -91,6 +91,7 @@ class Shortcode
         $html .= '<section class="pw-wiz-slide pw-wiz-units" data-booking-wizard-target="units" hidden></section>';
         $html .= '<section class="pw-wiz-slide" data-booking-wizard-target="date">' . $cal . '</section>';
         $html .= '<section class="pw-wiz-slide" data-booking-wizard-target="slot" hidden></section>';
+        $html .= '<section class="pw-wiz-slide" data-booking-wizard-target="options" hidden></section>';
         $html .= '<section class="pw-wiz-slide" data-booking-wizard-target="details" hidden></section>';
         $html .= '<section class="pw-wiz-slide" data-booking-wizard-target="payment" hidden></section>';
         $html .= '<section class="pw-wiz-slide" data-booking-wizard-target="result" hidden></section>';

@@ -22,7 +22,10 @@ function registerAll(app) {
 // shadow subtree. This isolates the widget from the host theme's CSS (and
 // vice-versa) — theme rules can't cross the shadow boundary.
 function mount(host) {
-    if (host.dataset.pwMounted) return;
+    // Guard on the shadow root, not just a data flag: after a Turbo navigation the
+    // host is a fresh element (no shadow) that must be (re)mounted, while an
+    // already-mounted host keeps its shadow and is skipped.
+    if (host.shadowRoot || host.dataset.pwMounted) return;
     host.dataset.pwMounted = '1';
 
     let root = host;
@@ -93,3 +96,9 @@ if (document.readyState === 'loading') {
 } else {
     init();
 }
+
+// The embedding site may use Turbo Drive (or Turbolinks), which swaps the <body>
+// on navigation without re-running this deferred script — re-mount any fresh
+// widget hosts after each visit. No-op where Turbo isn't present.
+document.addEventListener('turbo:load', init);
+document.addEventListener('turbo:render', init);

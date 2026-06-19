@@ -4,7 +4,7 @@ Tags: booking, wellness, appointments, calendar, availability
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.2.0
+Stable tag: 1.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -95,6 +95,12 @@ Deactivating keeps your settings. Permanently deleting the plugin automatically 
 
 == Changelog ==
 
+= 1.3.0 =
+* Arrangementen & extra's in the booking widget: when a unit offers packages or add-ons, the widget shows an "Arrangement & extra's" step — pick a package and any extras, with prices and discounts shown throughout and an itemised cost breakdown before you pay.
+* Redesigned, fully responsive booking widget: a clear vertical step layout on wider screens and a single-column accordion on mobile — the chosen date collapses to a summary, and timeslot, duration, check-in time and guests use compact dropdowns with a sticky total and pay button.
+* Flexible-duration units: choose a duration and check-in time (with voordeeltijd and early-booking discounts) alongside the existing fixed timeslots.
+* Smoother step navigation, plus calendar and page-transition fixes.
+
 = 1.2.0 =
 * New "Synchronisatie" page under the PriveWellness.nl menu: an audit log of all server-to-server traffic between your site and the PriveWellness platform — bookings received, availability requested, the pairing handshake, and bookings sent back — including rejected (invalid key or signature) attempts. Filter by status, and clear the log when you want. Old entries are pruned automatically.
 
@@ -112,6 +118,9 @@ Deactivating keeps your settings. Permanently deleting the plugin automatically 
 * Adapter architecture for extensibility to more booking systems.
 
 == Upgrade Notice ==
+
+= 1.3.0 =
+A redesigned, responsive booking widget with arrangementen & extra's and flexible-duration units. No action needed; reconnecting is not required.
 
 = 1.2.0 =
 Adds a synchronisation audit log under the PriveWellness.nl menu. No action needed; reconnecting is not required.
