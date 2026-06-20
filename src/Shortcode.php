@@ -97,6 +97,7 @@ class Shortcode
         $html .= '<section class="pw-wiz-slide" data-booking-wizard-target="result" hidden></section>';
         $html .= '</div>';
         $html .= '<div class="pw-wiz-nav"><button type="button" class="pw-wiz-back" data-booking-wizard-target="back" data-action="booking-wizard#back" hidden>&larr; Terug</button></div>';
+        $html .= '<div class="pw-wiz-poweredby">Powered by <a href="https://privewellness.nl" target="_blank" rel="noopener">PriveWellness.nl</a></div>';
         $html .= '</div>';
 
         // Host wrapper: the bundle attaches a Shadow DOM to this element and

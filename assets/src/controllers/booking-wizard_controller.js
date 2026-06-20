@@ -826,12 +826,20 @@ export default class extends Controller {
 
         html += isFlexible ? this.renderFlexibleOptions(ctx) : this.renderFixedOptions(ctx);
 
-        // Extra-guest steppers are locked until a timeslot is chosen.
+        // Extra-guest steppers are locked until a timeslot is chosen. Wrap them in
+        // a distinct, titled card so they stay noticeable below a long slot list,
+        // and show the per-guest surcharge on each stepper.
         const maxExtra = ctx.maxExtraGuests || 0;
         const locked = !this.state.slot;
         if (maxExtra > 0) {
-            html += this.stepper('Extra volwassenen', 'extraGuests', this.state.extraGuests, maxExtra, locked);
-            html += this.stepper('Kinderen', 'extraChildren', this.state.extraChildren, maxExtra, locked);
+            const adultPrice = ctx.extraGuestPriceCents || 0;
+            const childPrice = ctx.extraGuestChildrenPriceCents || 0;
+            html += `<div class="pw-wiz-guests${locked ? ' is-locked' : ''}">`;
+            html += '<h4 class="pw-wiz-subtitle pw-wiz-guests-title">Aantal gasten</h4>';
+            html += '<p class="pw-wiz-guests-base">De prijs is voor 2 personen.</p>';
+            html += this.stepper('Extra volwassenen', 'extraGuests', this.state.extraGuests, maxExtra, locked, adultPrice);
+            html += this.stepper('Kinderen', 'extraChildren', this.state.extraChildren, maxExtra, locked, childPrice);
+            html += '</div>';
         }
 
         this.slotTarget.innerHTML = html;
@@ -956,9 +964,12 @@ export default class extends Controller {
         this.renderChrome();
     }
 
-    stepper(label, key, value, max, locked = false) {
+    stepper(label, key, value, max, locked = false, priceCents = 0) {
+        const sub = priceCents > 0
+            ? `<span class="pw-wiz-stepper-sub">+ ${euro(priceCents)} p.p.</span>`
+            : '';
         return `<div class="pw-wiz-stepper${locked ? ' is-locked' : ''}">
-            <span class="pw-wiz-stepper-label">${esc(label)}</span>
+            <span class="pw-wiz-stepper-label">${esc(label)}${sub}</span>
             <span class="pw-wiz-stepper-ctrl">
                 <button type="button" data-action="booking-wizard#guestMinus" data-key="${key}" ${locked || value <= 0 ? 'disabled' : ''}>−</button>
                 <span class="pw-wiz-stepper-val" data-guest-val="${key}">${value}</span>

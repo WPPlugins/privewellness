@@ -257,8 +257,23 @@ $green: #198754;
   }
 
   // ---- guest steppers ----
-  &-stepper { display: flex; justify-content: space-between; align-items: center; padding: 0.85rem 0; border-top: 1px solid $line; font-weight: 500; transition: opacity .15s; }
+  // ---- guests section ----
+  // A distinct tinted card so the guest steppers stay noticeable below a long
+  // list of timeslots (and clearly read as the "how many people" step).
+  &-guests {
+    margin-top: 1.5rem; padding: 1rem 1.1rem 0.4rem;
+    background: $light-gold; border: 1px solid $line; border-radius: 0.9rem;
+    transition: opacity .15s;
+    &.is-locked { opacity: .55; }
+  }
+  &-guests-title { margin-bottom: 0.15rem; }
+  &-guests-base { margin: 0 0 0.4rem; font-size: 0.85rem; color: $muted; }
+
+  &-stepper { display: flex; justify-content: space-between; align-items: center; padding: 0.7rem 0; border-top: 1px solid $line; font-weight: 500; transition: opacity .15s; }
+  &-guests &-stepper:first-of-type { border-top: none; }
   &-stepper.is-locked { opacity: .5; }
+  &-stepper-label { display: flex; flex-direction: column; line-height: 1.25; }
+  &-stepper-sub { font-size: 0.82rem; font-weight: 600; color: var(--pw-accent); }
   &-stepper-ctrl { display: inline-flex; align-items: center; gap: 1rem; }
   &-stepper-ctrl button {
     width: 40px; height: 40px; border-radius: 50%; border: 2px solid $line; background: #fff;
@@ -288,6 +303,14 @@ $green: #198754;
   &-card-body button { justify-self: start; padding: 0.6rem 1.2rem; border: 2px solid var(--pw-accent); background: #fff; color: var(--pw-accent); border-radius: 0.6rem; cursor: pointer; font-weight: 700; }
   &-card-msg { font-size: 0.95rem; color: $muted; margin: 0.4rem 0 0; }
   &-card-demo { font-size: 0.85rem; color: $muted; margin: 0 0 0.25rem; background: var(--pw-accent-soft); border-radius: 0.5rem; padding: 0.5rem 0.65rem; strong { color: $text; } }
+
+  // ---- powered-by footer ----
+  &-poweredby {
+    margin-top: 1.25rem; padding-top: 0.85rem; border-top: 1px solid $line;
+    text-align: center; font-size: 0.8rem; color: $muted;
+    a { color: var(--pw-accent); text-decoration: none; font-weight: 600; }
+    a:hover { text-decoration: underline; }
+  }
 
   // ---- primary actions ----
   &-next, &-pay {
@@ -436,8 +459,9 @@ $green: #198754;
     grid-template-areas:
       "name name"
       "side main"
-      "side nav";
-    grid-template-rows: auto 1fr auto; // main grows so content can centre / nav pins bottom
+      "side nav"
+      "pb   pb";
+    grid-template-rows: auto 1fr auto auto; // main grows so content can centre / nav pins bottom
     column-gap: 2.5rem;
     align-items: start;
     padding: 2rem 2.5rem;
@@ -449,6 +473,7 @@ $green: #198754;
   .pw-wiz-unitname:not(:empty) { display: none; }
   .pw-wiz-head { grid-area: side; margin-bottom: 0; }
   .pw-wiz-nav { grid-area: nav; }
+  .pw-wiz-poweredby { grid-area: pb; margin-top: 2rem; }
 
   // Slide content fills the wide right column.
   .pw-wiz-slides { grid-area: main; min-width: 0; align-self: stretch; }

@@ -4,7 +4,7 @@ Tags: booking, wellness, appointments, calendar, availability
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.3.2
+Stable tag: 1.4.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -95,6 +95,10 @@ Deactivating keeps your settings. Permanently deleting the plugin automatically 
 
 == Changelog ==
 
+= 1.4.0 =
+* Clearer guest selection: the "extra guests / children" controls now sit in their own titled "Aantal gasten" card so they stay visible below a long list of timeslots, and each shows the surcharge per extra guest.
+* Added a small "Powered by PriveWellness.nl" footer to the widget.
+
 = 1.3.2 =
 * Fix: the widget now has a white background on mobile, so it no longer shows the theme's page background through it on a themed site.
 
@@ -125,6 +129,9 @@ Deactivating keeps your settings. Permanently deleting the plugin automatically 
 * Adapter architecture for extensibility to more booking systems.
 
 == Upgrade Notice ==
+
+= 1.4.0 =
+Clearer guest selection (a dedicated card with per-guest pricing) and a "Powered by PriveWellness.nl" footer. No action needed.
 
 = 1.3.2 =
 Gives the mobile widget a white background so it no longer shows the theme background through. No action needed.
