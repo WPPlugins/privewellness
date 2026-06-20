@@ -4,7 +4,7 @@ Tags: booking, wellness, appointments, calendar, availability
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.3.1
+Stable tag: 1.3.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -95,6 +95,9 @@ Deactivating keeps your settings. Permanently deleting the plugin automatically 
 
 == Changelog ==
 
+= 1.3.2 =
+* Fix: the widget now has a white background on mobile, so it no longer shows the theme's page background through it on a themed site.
+
 = 1.3.1 =
 * Fix: the wide (vertical step-rail) widget layout now also engages in the shortcode embed — it previously stayed in the narrow layout regardless of the available width.
 * The "Arrangement & extra's" step now appears from the start for units that offer them, instead of popping in after a date is picked.
@@ -122,6 +125,9 @@ Deactivating keeps your settings. Permanently deleting the plugin automatically 
 * Adapter architecture for extensibility to more booking systems.
 
 == Upgrade Notice ==
+
+= 1.3.2 =
+Gives the mobile widget a white background so it no longer shows the theme background through. No action needed.
 
 = 1.3.1 =
 Fixes the wide widget layout in the shortcode embed and shows the Arrangement step from the start. No action needed.

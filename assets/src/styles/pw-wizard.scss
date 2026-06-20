@@ -504,11 +504,15 @@ $green: #198754;
   overflow: visible;
   // The form is flat on the sheet (the calendar keeps its own beige card). The
   // widget owns the side padding so the sticky bar can bleed to the sheet edges
-  // (the host page zeroes the offcanvas-body padding on mobile).
+  // (the host page zeroes the offcanvas-body padding on mobile). Keep a white
+  // background so the widget reads as white in a plain shortcode embed too — on
+  // a themed page (e.g. a textured body) a transparent widget would otherwise
+  // let that background show through. Harmless inside the platform bottom-sheet,
+  // which is already white.
   border: none;
   box-shadow: none;
   border-radius: 0;
-  background: transparent;
+  background: #fff;
   padding: 1.1rem 1rem 0;
 
   .pw-wiz-head,
