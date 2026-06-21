@@ -4,7 +4,7 @@ Tags: booking, wellness, appointments, calendar, availability
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.6.0
+Stable tag: 1.6.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -95,6 +95,9 @@ Deactivating keeps your settings. Permanently deleting the plugin automatically 
 
 == Changelog ==
 
+= 1.6.1 =
+* Fix: reliably detect Booknetic across more editions and versions — including Booknetic Pro and split installs whose main file isn't booknetic/init.php — so the booking synchronisation connects correctly instead of falling back to a website-only connection.
+
 = 1.6.0 =
 * Fixed timeslots now show their duration next to the time (e.g. "12:00 - 14:00 · 2 uur"), including on the selected slot and in the booking summary.
 * Added a duration filter (2u / 2,5u …) above the timeslots when a day offers slots of different lengths, so customers can quickly narrow to the duration they want.
@@ -139,6 +142,9 @@ Deactivating keeps your settings. Permanently deleting the plugin automatically 
 * Adapter architecture for extensibility to more booking systems.
 
 == Upgrade Notice ==
+
+= 1.6.1 =
+Fixes Booknetic detection for more editions/versions (incl. Booknetic Pro) so booking sync connects correctly. Recommended for Booknetic sites.
 
 = 1.6.0 =
 Fixed timeslots now show their duration, with a duration filter on days that mix slot lengths. No action needed.

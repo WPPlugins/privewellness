@@ -30,7 +30,72 @@ class BookneticAdapter implements BookingAdapterInterface
 
     public function isAvailable(): bool
     {
-        return in_array(self::PLUGIN_FILE, (array) get_option('active_plugins', []), true);
+        $active = $this->activePlugins();
+
+        // Fast path: the canonical install (booknetic/init.php).
+        if (in_array(self::PLUGIN_FILE, $active, true)) {
+            return true;
+        }
+
+        // Any other Booknetic edition/version: "booknetic" anywhere in an ACTIVE
+        // plugin's path covers booknetic-pro/, fs-booknetic/, alt main-file names,
+        // etc., without false-positiving on a merely-installed (deactivated) copy.
+        foreach ($active as $plugin) {
+            if (stripos((string) $plugin, 'booknetic') !== false) {
+                return true;
+            }
+        }
+
+        // Booknetic is loaded at runtime under its own namespace, whatever the
+        // plugin folder/main-file is named. (Not a DB-table check — bkntc_* tables
+        // linger after an uninstall and would false-positive.)
+        if (class_exists('\BookneticApp\Providers\Core\Bootstrap', false)) {
+            return true;
+        }
+
+        // Last resort: a Booknetic folder is physically present in the plugins
+        // directory (its main file declares "Booknetic"), even if it registers
+        // under a name we didn't match above.
+        return $this->bookneticFolderInstalled();
+    }
+
+    /**
+     * Whether a Booknetic plugin folder exists in the WordPress plugins directory
+     * — confirmed by a "Booknetic" Plugin Name header so a coincidental folder
+     * name doesn't match. Catches odd folder names the active-plugins scan misses.
+     */
+    private function bookneticFolderInstalled(): bool
+    {
+        if (!defined('WP_PLUGIN_DIR')) {
+            return false;
+        }
+
+        foreach ((array) glob(WP_PLUGIN_DIR . '/*booknetic*', GLOB_ONLYDIR) as $dir) {
+            foreach ((array) glob($dir . '/*.php') as $file) {
+                $header = (string) @file_get_contents($file, false, null, 0, 2048);
+                if (stripos($header, 'Plugin Name:') !== false && stripos($header, 'booknetic') !== false) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Active plugins, including network-activated ones on multisite (which are
+     * NOT in the per-site `active_plugins` option).
+     *
+     * @return string[]
+     */
+    private function activePlugins(): array
+    {
+        $active = (array) get_option('active_plugins', []);
+        if (is_multisite()) {
+            $active = array_merge($active, array_keys((array) get_site_option('active_sitewide_plugins', [])));
+        }
+
+        return $active;
     }
 
     public function createAppointment(array $data): array
