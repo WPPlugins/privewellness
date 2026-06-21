@@ -461,11 +461,22 @@ export default class extends Controller {
             return html;
         }
         const slots = ctx.slots || [];
-        const opts = slots.map((sl) => {
+        const durations = this._slotDurations(slots);
+        const active = this._validDurationFilter(durations);
+        const shown = active ? slots.filter((s) => s.durationMinutes === active) : slots;
+        const opts = shown.map((sl) => {
             const sel = this.state.slot && this.state.slot.id === String(sl.id) ? ' is-active' : '';
-            return opt('mobilePickSlot', esc(sl.label), sl.priceCents, sl.originalPriceCents, { sel, data: ` data-slot-id="${esc(String(sl.id))}" data-slot-price="${sl.priceCents}" data-orig="${sl.originalPriceCents || ''}" data-label="${esc(sl.label)}"` });
+            const dur = sl.durationMinutes ? this._durHuman(sl.durationMinutes) : '';
+            const time = dur ? `${esc(sl.label)} <span class="pw-wiz-dd-opt-sub">· ${esc(dur)}</span>` : esc(sl.label);
+            const dataLabel = esc(sl.label + (dur ? ' · ' + dur : ''));
+            return opt('mobilePickSlot', time, sl.priceCents, sl.originalPriceCents, { sel, data: ` data-slot-id="${esc(String(sl.id))}" data-slot-price="${sl.priceCents}" data-orig="${sl.originalPriceCents || ''}" data-label="${dataLabel}"` });
         }).join('');
-        return this.mobileDd('slot', 'Tijdslot', this.state.slot ? this._slotToggleText(this.state.slot) : 'Kies een tijd…', opts);
+        let html = '';
+        if (durations.length > 1) {
+            html += this._durationFilterHtml(durations, active, 'mobilePickDurationFilter');
+        }
+        html += this.mobileDd('slot', 'Tijdslot', this.state.slot ? this._slotToggleText(this.state.slot) : 'Kies een tijd…', opts);
+        return html;
     }
 
     _mobileGuestsSection() {
@@ -771,7 +782,8 @@ export default class extends Controller {
             // Voordeeltijd fixed slots book via the fixed-slot path (no flexSlotId).
             (ctx.slots || []).forEach((s) => {
                 if (best === null || s.priceCents < best.priceCents) {
-                    best = { id: String(s.id), label: s.label, priceCents: s.priceCents, originalPriceCents: s.originalPriceCents };
+                    const label = s.sublabel ? `${s.label} · ${s.sublabel}` : s.label;
+                    best = { id: String(s.id), label, priceCents: s.priceCents, originalPriceCents: s.originalPriceCents };
                 }
             });
             (ctx.durations || []).forEach((d) => {
@@ -799,7 +811,10 @@ export default class extends Controller {
         let best = null;
         (ctx.slots || []).forEach((s) => {
             if (best === null || s.priceCents < best.priceCents) {
-                best = { id: String(s.id), label: s.label, priceCents: s.priceCents, originalPriceCents: s.originalPriceCents };
+                // Carry the duration in the label so the auto-selected slot reads
+                // "10:00 - 12:30 · 2,5 uur" in the summary, like a clicked slot does.
+                const label = s.durationMinutes ? `${s.label} · ${this._durHuman(s.durationMinutes)}` : s.label;
+                best = { id: String(s.id), label, priceCents: s.priceCents, originalPriceCents: s.originalPriceCents };
             }
         });
         if (best) {
@@ -847,9 +862,70 @@ export default class extends Controller {
 
     // Fixed units: a flat list of check-in/check-out slots.
     renderFixedOptions(ctx) {
-        let html = '<div class="pw-wiz-slots">';
-        (ctx.slots || []).forEach((s) => { html += this.slotButton(s); });
+        const slots = ctx.slots || [];
+        const durations = this._slotDurations(slots);
+        const active = this._validDurationFilter(durations);
+        const shown = active ? slots.filter((s) => s.durationMinutes === active) : slots;
+
+        let html = '';
+        // Duration filter (e.g. 2u / 2,5u) when the day mixes durations; default
+        // "Alle" shows everything.
+        if (durations.length > 1) {
+            html += this._durationFilterHtml(durations, active, 'pickDurationFilter');
+        }
+        html += '<div class="pw-wiz-slots">';
+        // The duration reads next to the time (via the slot sublabel).
+        shown.forEach((s) => {
+            html += this.slotButton(s.durationMinutes ? { ...s, sublabel: this._durHuman(s.durationMinutes) } : s);
+        });
         return html + '</div>';
+    }
+
+    // Distinct slot durations (minutes) present today, ascending.
+    _slotDurations(slots) {
+        return [...new Set((slots || []).map((s) => s.durationMinutes).filter(Boolean))].sort((a, b) => a - b);
+    }
+
+    // The active duration filter, cleared if it no longer matches this date.
+    _validDurationFilter(durations) {
+        if (this.state.durationFilter && !durations.includes(this.state.durationFilter)) {
+            this.state.durationFilter = null;
+        }
+        return this.state.durationFilter || null;
+    }
+
+    _durationFilterHtml(durations, active, action) {
+        const chip = (val, label) =>
+            `<button type="button" class="pw-wiz-durchip${(active === val || (val === null && !active)) ? ' is-active' : ''}" data-action="booking-wizard#${action}" data-dur="${val === null ? '' : val}">${esc(label)}</button>`;
+        const chips = [chip(null, 'Alle')].concat(durations.map((d) => chip(d, this._durShort(d))));
+        return `<div class="pw-wiz-durfilters"><span class="pw-wiz-durfilters-label">Duur</span>${chips.join('')}</div>`;
+    }
+
+    _durHuman(min) {
+        if (min % 60 === 0) return (min / 60) + ' uur';
+        if (min % 30 === 0) return String(min / 60).replace('.', ',') + ' uur';
+        const h = Math.floor(min / 60); const r = min % 60;
+        return [h ? `${h} uur` : '', r ? `${r} min` : ''].filter(Boolean).join(' ');
+    }
+
+    _durShort(min) {
+        if (min % 60 === 0) return (min / 60) + 'u';
+        if (min % 30 === 0) return String(min / 60).replace('.', ',') + 'u';
+        const h = Math.floor(min / 60); const r = min % 60;
+        return `${h}u${r || ''}`;
+    }
+
+    pickDurationFilter(event) {
+        const v = event.currentTarget.dataset.dur;
+        this.state.durationFilter = v ? parseInt(v, 10) : null;
+        this.renderSlotSlide();
+    }
+
+    mobilePickDurationFilter(event) {
+        const v = event.currentTarget.dataset.dur;
+        this.state.durationFilter = v ? parseInt(v, 10) : null;
+        this._openDd = null;
+        this.renderMobile();
     }
 
     // Flexible units: pick a duration first, then a check-in time for it.
