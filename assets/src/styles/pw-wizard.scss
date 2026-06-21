@@ -599,3 +599,111 @@ $green: #198754;
 }
 
 .pw-wiz-mor { font-size: 0.85rem; color: $muted; font-style: italic; margin: -0.35rem 0 0.9rem; }
+
+// === Booking management view (the "Beheer je boeking" link from the e-mail) ===
+// Mirrors the platform booking-detail page: a stack of beige cards on the page
+// background. The host element is a transparent container (its own class so it
+// doesn't pick up the wizard's @container grid); accent vars are set from JS.
+.pw-bm-card {
+  --pw-accent: #B48C4A;
+  --pw-accent-soft: color-mix(in srgb, var(--pw-accent) 10%, #fff);
+  box-sizing: border-box;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-width: 920px;
+  margin: 0 auto;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  color: $text;
+  * { box-sizing: border-box; }
+}
+// Two columns (image + reservation + contact | payment) on wider screens, like
+// the platform booking-detail page; stacked below.
+.pw-bm-grid { display: grid; gap: 1rem; }
+.pw-bm-col { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+@container (min-width: 720px) {
+  .pw-bm-grid { grid-template-columns: 1fr 1fr; align-items: start; gap: 1.25rem; }
+}
+.pw-bm-logo {
+  text-align: center; margin-bottom: 0.25rem;
+  img { max-height: 56px; max-width: 220px; width: auto; object-fit: contain; }
+}
+.pw-bm-hero {
+  border-radius: 1rem; overflow: hidden; aspect-ratio: 16 / 9; background: var(--pw-accent-soft);
+  box-shadow: 0 12px 32px -20px rgba(31, 36, 48, 0.35);
+  img { width: 100%; height: 100%; object-fit: cover; display: block; }
+}
+.pw-bm-section {
+  background: $light-gold;
+  border: 1px solid $line;
+  border-radius: 1rem;
+  padding: 1.25rem 1.35rem;
+}
+.pw-bm-section-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 0.5rem; }
+.pw-bm-section-title { margin: 0 0 0.6rem; font-size: 1.05rem; font-weight: 800; color: $text; }
+.pw-bm-section-head .pw-bm-section-title { margin: 0; }
+a.pw-bm-link {
+  color: var(--pw-accent); text-decoration: none;
+  span { font-size: 0.85em; opacity: 0.8; }
+  &:hover { text-decoration: underline; }
+}
+.pw-bm-status {
+  flex: 0 0 auto; font-size: 0.78rem; font-weight: 700; padding: 0.3rem 0.7rem; border-radius: 999px; white-space: nowrap;
+  &.is-paid { background: rgba(25, 135, 84, 0.14); color: $green; }
+  &.is-pending { background: color-mix(in srgb, var(--pw-accent) 16%, #fff); color: var(--pw-accent); }
+  &.is-bad { background: rgba(180, 79, 74, 0.14); color: $danger; }
+}
+.pw-bm-row {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: 0.4rem 0;
+  &-label { color: $muted; font-size: 0.92rem; flex: 0 0 auto; }
+  &-value { text-align: right; font-weight: 500; word-break: break-word; }
+}
+.pw-bm-lines .pw-bm-row-label { color: $text; }
+.pw-bm-title { text-align: center; font-size: 1.5rem; font-weight: 800; margin: 0 0 0.5rem; color: $text; }
+.pw-bm-lines + .pw-bm-row.is-total { margin-top: 0.4rem; padding-top: 0.6rem; border-top: 1px solid $line; }
+.pw-bm-payments { margin-top: 0.4rem; padding-top: 0.5rem; border-top: 1px solid $line; }
+.pw-bm-payment .pw-bm-row-label { display: inline-flex; align-items: center; gap: 0.4rem; }
+.pw-bm-pay-icon { height: 22px; width: auto; vertical-align: middle; }
+.pw-bm-payment .pw-bm-row-value { text-align: right; small { display: block; font-size: 0.72rem; color: $muted; font-weight: 400; } }
+.pw-bm-row.is-discount .pw-bm-row-value { color: $green; font-weight: 700; }
+.pw-bm-row.is-total { .pw-bm-row-label, .pw-bm-row-value { font-weight: 800; } }
+.pw-bm-row.is-paid { padding-top: 0.5rem; border-top: 1px solid $line; .pw-bm-row-value { color: $green; font-weight: 800; } }
+.pw-bm-row.is-topay .pw-bm-row-value { color: var(--pw-accent); font-weight: 800; }
+.pw-bm-actions { display: flex; flex-direction: column; gap: 0.75rem; }
+.pw-bm-cancel {
+  display: block; width: 100%; padding: 0.95rem; border-radius: 0.85rem; cursor: pointer;
+  border: 2px solid $line; background: #fff; color: $danger; font-size: 1.05rem; font-weight: 700;
+  transition: all .15s;
+  &:hover:not(:disabled) { border-color: $danger; background: rgba(180, 79, 74, 0.06); }
+  &:disabled { opacity: .5; cursor: not-allowed; }
+}
+.pw-bm-msg {
+  margin: 0; padding: 0.7rem 0.9rem; border-radius: 0.6rem; font-size: 0.95rem;
+  background: rgba(180, 79, 74, 0.1); color: $danger;
+  &.is-ok { background: rgba(25, 135, 84, 0.1); color: $green; }
+}
+// Cancel-confirm modal (what the customer gets back).
+.pw-bm-modal {
+  position: fixed; inset: 0; z-index: 2147483000;
+  background: rgba(31, 36, 48, 0.55);
+  display: flex; align-items: center; justify-content: center; padding: 1rem;
+}
+.pw-bm-modal-box {
+  background: #fff; border-radius: 1rem; padding: 1.5rem 1.5rem 1.35rem;
+  max-width: 420px; width: 100%; box-shadow: 0 24px 60px -20px rgba(31, 36, 48, 0.5);
+}
+.pw-bm-modal-title { margin: 0 0 0.6rem; font-size: 1.25rem; font-weight: 800; color: $text; }
+.pw-bm-modal-intro { margin: 0 0 1rem; color: $text; font-size: 0.95rem; }
+.pw-bm-modal-table { background: $light-gold; border: 1px solid $line; border-radius: 0.75rem; padding: 0.5rem 0.9rem; margin-bottom: 1rem; }
+.pw-bm-modal-table .pw-bm-row-label { color: $text; }
+.pw-bm-row.is-receive { padding-top: 0.5rem; border-top: 1px solid $line; .pw-bm-row-label, .pw-bm-row-value { font-weight: 800; color: $green; } }
+.pw-bm-modal-msg { margin: 0 0 0.8rem; padding: 0.6rem 0.8rem; border-radius: 0.5rem; font-size: 0.9rem; background: rgba(180, 79, 74, 0.1); color: $danger; }
+.pw-bm-modal-actions { display: flex; flex-direction: column; gap: 0.6rem; }
+.pw-bm-modal-close {
+  display: block; width: 100%; padding: 0.8rem; border-radius: 0.7rem; cursor: pointer;
+  border: none; background: transparent; color: $muted; font-size: 0.95rem; font-weight: 600;
+  &:hover { color: $text; }
+}

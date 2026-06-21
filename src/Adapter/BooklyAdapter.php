@@ -52,13 +52,18 @@ class BooklyAdapter implements BookingAdapterInterface
             $customer_id = $wpdb->insert_id;
         }
 
+        // The chosen arrangement maps to the owner's matching Bookly service
+        // (Basic/Love/Luxury/…) so the appointment reads as that service; falls
+        // back to the generic privewellness service when there's no match.
+        $service_id = $this->resolveServiceId($data['arrangement'] ?? '');
+
         $wpdb->insert("{$prefix}bookly_appointments", [
             'staff_id'      => $data['staff_id'],
-            'service_id'    => $this->getServiceId(),
+            'service_id'    => $service_id,
             'start_date'    => $data['start_date'],
             'end_date'      => $data['end_date'],
             'created_from'  => 'privewellness.nl',
-            'internal_note' => 'beheer boeking op privewellness.nl: ' . $data['booking_detail_url'],
+            'internal_note' => $this->buildInternalNote($data),
         ]);
         $appointment_id = $wpdb->insert_id;
 
@@ -67,10 +72,247 @@ class BooklyAdapter implements BookingAdapterInterface
             'appointment_id'    => $appointment_id,
             'status'            => 'approved',
             'created_from'      => 'privewellness.nl',
-            'number_of_persons' => $data['guests'],
+            'number_of_persons' => max(1, (int) ($data['guests'] ?? 1)),
+            'extras'            => $this->mapExtras($data['extras'] ?? []),
+            'notes'             => $this->buildCustomerNote($data),
         ]);
+        $customer_appointment_id = (int) $wpdb->insert_id;
+
+        // Record the payment so the owner sees the real amount (and full/partial)
+        // instead of "0,00 paid".
+        $this->writePayment($customer_appointment_id, null, $data);
 
         return ['appointment_id' => (int) $appointment_id, 'customer_id' => (int) $customer_id];
+    }
+
+    public function updateAppointmentPayment(int $appointmentId, array $data): bool
+    {
+        global $wpdb;
+        $prefix = $wpdb->prefix;
+
+        $row = $wpdb->get_row($wpdb->prepare(
+            "SELECT id, payment_id FROM {$prefix}bookly_customer_appointments WHERE appointment_id = %d",
+            $appointmentId
+        ));
+        if (!$row) {
+            return false;
+        }
+
+        $this->writePayment((int) $row->id, $row->payment_id ? (int) $row->payment_id : null, $data);
+
+        // Refresh the note so the paid amount / status stays current.
+        $wpdb->update(
+            "{$prefix}bookly_appointments",
+            ['internal_note' => $this->buildInternalNote($data)],
+            ['id' => $appointmentId]
+        );
+
+        return true;
+    }
+
+    /**
+     * Create or update the Bookly payment row for a customer-appointment and link
+     * it. Drives the "X / Y paid" the owner sees in Bookly.
+     *
+     * @param array<string, mixed> $data
+     */
+    private function writePayment(int $customerAppointmentId, ?int $existingPaymentId, array $data): void
+    {
+        global $wpdb;
+        $prefix = $wpdb->prefix;
+
+        $total = round(((int) ($data['total_cents'] ?? 0)) / 100, 2);
+        $paid  = round(((int) ($data['paid_cents'] ?? 0)) / 100, 2);
+        $status = $data['payment_status'] ?? '';
+
+        if ($status === 'paid') {
+            $paidType = 'in_full';
+            $payStatus = 'completed';
+        } elseif ($status === 'partial_payment') {
+            $paidType = 'deposit';
+            $payStatus = 'completed';
+        } else {
+            $paidType = 'in_full';
+            $payStatus = 'pending';
+        }
+
+        $fields = [
+            'type'       => 'local',
+            'total'      => $total,
+            'tax'        => 0,
+            'paid'       => $paid,
+            'paid_type'  => $paidType,
+            'status'     => $payStatus,
+            'details'    => $this->buildPaymentDetails($data, $total, $paid),
+            'updated_at' => current_time('mysql'),
+        ];
+
+        if ($existingPaymentId) {
+            $wpdb->update("{$prefix}bookly_payments", $fields, ['id' => $existingPaymentId]);
+            return;
+        }
+
+        $fields['created_at'] = current_time('mysql');
+        $wpdb->insert("{$prefix}bookly_payments", $fields);
+        $payment_id = (int) $wpdb->insert_id;
+
+        $wpdb->update(
+            "{$prefix}bookly_customer_appointments",
+            ['payment_id' => $payment_id],
+            ['id' => $customerAppointmentId]
+        );
+    }
+
+    /**
+     * The owner's matching Bookly service for an arrangement name, falling back to
+     * the generic privewellness service (then any service) so service_id is valid.
+     */
+    private function resolveServiceId(string $arrangement): int
+    {
+        global $wpdb;
+        $prefix = $wpdb->prefix;
+
+        $arrangement = trim($arrangement);
+        if ($arrangement !== '') {
+            $id = $wpdb->get_var($wpdb->prepare(
+                "SELECT id FROM {$prefix}bookly_services WHERE title = %s LIMIT 1",
+                $arrangement
+            ));
+            if ($id) {
+                return (int) $id;
+            }
+        }
+
+        $generic = $this->getServiceId();
+        if ($generic) {
+            return $generic;
+        }
+
+        $any = $wpdb->get_var("SELECT id FROM {$prefix}bookly_services ORDER BY id LIMIT 1");
+        return $any ? (int) $any : 0;
+    }
+
+    /**
+     * Bookly Service-Extras JSON ({ "<extra_id>": <qty> }) for the booking's
+     * extra's, matched by name. Returns '[]' when Bookly Pro / a match is absent.
+     *
+     * @param array<int, array<string, mixed>> $extras
+     */
+    private function mapExtras(array $extras): string
+    {
+        global $wpdb;
+        $prefix = $wpdb->prefix;
+
+        if (!$extras) {
+            return '[]';
+        }
+        $table = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $prefix . 'bookly_service_extras'));
+        if (!$table) {
+            return '[]';
+        }
+
+        $mapped = [];
+        foreach ($extras as $extra) {
+            $name = isset($extra['name']) ? trim((string) $extra['name']) : '';
+            if ($name === '') {
+                continue;
+            }
+            $id = $wpdb->get_var($wpdb->prepare(
+                "SELECT id FROM {$prefix}bookly_service_extras WHERE title = %s LIMIT 1",
+                $name
+            ));
+            if ($id) {
+                $mapped[(string) (int) $id] = max(1, (int) ($extra['quantity'] ?? 1));
+            }
+        }
+
+        return $mapped ? wp_json_encode($mapped) : '[]';
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private function buildPaymentDetails(array $data, float $total, float $paid): string
+    {
+        $items = [];
+        if (!empty($data['arrangement'])) {
+            $items[] = ['type' => 'service', 'service_name' => (string) $data['arrangement']];
+        }
+        foreach (($data['extras'] ?? []) as $extra) {
+            if (!empty($extra['name'])) {
+                $items[] = [
+                    'type'     => 'extra',
+                    'name'     => (string) $extra['name'],
+                    'quantity' => (int) ($extra['quantity'] ?? 1),
+                    'price'    => round(((int) ($extra['price_cents'] ?? 0)) / 100, 2),
+                ];
+            }
+        }
+
+        return (string) wp_json_encode([
+            'source' => 'privewellness.nl',
+            'items'  => $items,
+            'total'  => $total,
+            'paid'   => $paid,
+        ]);
+    }
+
+    /**
+     * Human-readable breakdown shown on the Bookly appointment (internal note).
+     *
+     * @param array<string, mixed> $data
+     */
+    private function buildInternalNote(array $data): string
+    {
+        $lines = [];
+        if (!empty($data['arrangement'])) {
+            $lines[] = 'Arrangement: ' . $data['arrangement'];
+        }
+        $extraLines = [];
+        foreach (($data['extras'] ?? []) as $extra) {
+            if (!empty($extra['name'])) {
+                $qty = max(1, (int) ($extra['quantity'] ?? 1));
+                $extraLines[] = $extra['name'] . ($qty > 1 ? " ({$qty}x)" : '');
+            }
+        }
+        if ($extraLines) {
+            $lines[] = "Extra's: " . implode(', ', $extraLines);
+        }
+
+        $guests = (int) ($data['guests'] ?? 0);
+        if ($guests > 0) {
+            $lines[] = 'Gasten: ' . $guests;
+        }
+
+        $total = round(((int) ($data['total_cents'] ?? 0)) / 100, 2);
+        $paid  = round(((int) ($data['paid_cents'] ?? 0)) / 100, 2);
+        $status = $data['payment_status'] ?? '';
+        $label = $status === 'paid' ? 'volledig betaald' : ($status === 'partial_payment' ? 'aanbetaling' : 'nog niet betaald');
+        $lines[] = sprintf('Totaal: € %s — Betaald: € %s (%s)', number_format($total, 2, ',', '.'), number_format($paid, 2, ',', '.'), $label);
+
+        if (!empty($data['booking_detail_url'])) {
+            $lines[] = 'Beheer op privewellness.nl: ' . $data['booking_detail_url'];
+        }
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private function buildCustomerNote(array $data): string
+    {
+        $parts = [];
+        if (!empty($data['arrangement'])) {
+            $parts[] = (string) $data['arrangement'];
+        }
+        foreach (($data['extras'] ?? []) as $extra) {
+            if (!empty($extra['name'])) {
+                $parts[] = (string) $extra['name'];
+            }
+        }
+
+        return implode(' + ', $parts);
     }
 
     public function deleteAppointment(int $appointmentId): bool

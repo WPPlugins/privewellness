@@ -2,7 +2,7 @@
 /**
  * Plugin Name: PriveWellness.nl
  * Description: Koppel je WordPress-site met PriveWellness.nl — synchroniseer je afspraken, verrijk je units met beschikbaarheid in de kalender, of laat je hele website draaien op ons complete thema.
- * Version: 1.4.0
+ * Version: 1.5.0
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author: PriveWellness.nl B.V.
@@ -10,6 +10,7 @@
  * License: GPL v2 or later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: privewellness
+ * Domain Path: /languages
  */
 
 use PriveWellness\Plugin;
@@ -26,5 +27,10 @@ require_once __DIR__ . '/vendor/autoload.php';
 
 register_activation_hook(__FILE__, [Plugin::class, 'activate']);
 register_deactivation_hook(__FILE__, [Plugin::class, 'deactivate']);
+
+// Load the bundled Dutch translation (and any WordPress.org language packs).
+add_action('init', static function (): void {
+    load_plugin_textdomain('privewellness', false, dirname(plugin_basename(__FILE__)) . '/languages');
+});
 
 (new Plugin());

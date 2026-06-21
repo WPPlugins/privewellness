@@ -226,6 +226,21 @@ class Booking
     {
         $params = $request->get_json_params();
 
+        // Extra's: list of { name, quantity, price_cents }.
+        $extras = [];
+        if (isset($params['extras']) && is_array($params['extras'])) {
+            foreach ($params['extras'] as $extra) {
+                if (!is_array($extra) || !isset($extra['name'])) {
+                    continue;
+                }
+                $extras[] = [
+                    'name'        => sanitize_text_field($extra['name']),
+                    'quantity'    => max(1, (int) ($extra['quantity'] ?? 1)),
+                    'price_cents' => (int) ($extra['price_cents'] ?? 0),
+                ];
+            }
+        }
+
         $data = [
             'start_date'         => sanitize_text_field($params['start_date'] ?? ''),
             'end_date'           => sanitize_text_field($params['end_date'] ?? ''),
@@ -233,10 +248,39 @@ class Booking
             'customer_phone'     => sanitize_text_field($params['customer_phone'] ?? ''),
             'customer_name'      => sanitize_text_field($params['customer_name'] ?? ''),
             'booking_detail_url' => sanitize_text_field($params['booking_detail_url'] ?? ''),
+            'booking_reference'  => sanitize_text_field($params['booking_reference'] ?? ''),
             'guests'             => (int) ($params['guests'] ?? 2),
+            'extra_guests'       => (int) ($params['extra_guests'] ?? 0),
+            'extra_children'     => (int) ($params['extra_children'] ?? 0),
             'staff_id'           => (int) ($params['staff_id'] ?? 1),
             'price'              => sanitize_text_field($params['price'] ?? '0'),
+            'arrangement'        => sanitize_text_field($params['arrangement'] ?? ''),
+            'extras'             => $extras,
+            'total_cents'        => (int) ($params['total_cents'] ?? 0),
+            'paid_cents'         => (int) ($params['paid_cents'] ?? 0),
+            'payment_status'     => sanitize_text_field($params['payment_status'] ?? ''),
         ];
+
+        // An appointment_id means "update the payment state of this already-synced
+        // booking" (e.g. it just got paid) rather than create a new appointment.
+        $appointmentId = (int) ($params['appointment_id'] ?? 0);
+        if ($appointmentId > 0) {
+            $adapter->updateAppointmentPayment($appointmentId, $data);
+            SyncLog::record(
+                SyncLog::DIRECTION_IN,
+                'Betaling bijgewerkt',
+                SyncLog::STATUS_SUCCESS,
+                200,
+                (string) $appointmentId,
+                $adapter->getName()
+            );
+
+            return new WP_REST_Response([
+                'status'         => 'payment_updated',
+                'appointment_id' => $appointmentId,
+                'booking_system' => $adapter->getName(),
+            ], 200);
+        }
 
         if (!$data['start_date'] || !$data['end_date'] || !$data['customer_email'] || !$data['customer_name']) {
             SyncLog::record(SyncLog::DIRECTION_IN, 'Boeking aangemaakt', SyncLog::STATUS_ERROR, 400, '', 'Ontbrekende gegevens');

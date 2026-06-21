@@ -70,12 +70,59 @@ class BookneticAdapter implements BookingAdapterInterface
             'busy_to'     => $endsAt,
             'status'      => 'approved',
             'weight'      => $data['guests'],
-            'note'        => 'Boeking via privewellness.nl: ' . $data['booking_detail_url'],
+            'note'        => $this->buildNote($data),
             'created_at'  => time(),
         ]);
         $appointment_id = $wpdb->insert_id;
 
         return ['appointment_id' => (int) $appointment_id, 'customer_id' => (int) $customer_id];
+    }
+
+    public function updateAppointmentPayment(int $appointmentId, array $data): bool
+    {
+        global $wpdb;
+        // Booknetic has no separate payment row we own; surface the paid amount /
+        // arrangement / extra's on the appointment note so the owner still sees it.
+        return (bool) $wpdb->update(
+            "{$wpdb->prefix}bkntc_appointments",
+            ['note' => $this->buildNote($data)],
+            ['id' => $appointmentId]
+        );
+    }
+
+    /**
+     * Readable summary (arrangement, extra's, paid amount) for the appointment note.
+     *
+     * @param array<string, mixed> $data
+     */
+    private function buildNote(array $data): string
+    {
+        $lines = [];
+        if (!empty($data['arrangement'])) {
+            $lines[] = 'Arrangement: ' . $data['arrangement'];
+        }
+        $extras = [];
+        foreach (($data['extras'] ?? []) as $extra) {
+            if (!empty($extra['name'])) {
+                $qty = max(1, (int) ($extra['quantity'] ?? 1));
+                $extras[] = $extra['name'] . ($qty > 1 ? " ({$qty}x)" : '');
+            }
+        }
+        if ($extras) {
+            $lines[] = "Extra's: " . implode(', ', $extras);
+        }
+        if (isset($data['total_cents'], $data['paid_cents'])) {
+            $total = number_format(((int) $data['total_cents']) / 100, 2, ',', '.');
+            $paid = number_format(((int) $data['paid_cents']) / 100, 2, ',', '.');
+            $status = $data['payment_status'] ?? '';
+            $label = $status === 'paid' ? 'volledig betaald' : ($status === 'partial_payment' ? 'aanbetaling' : 'nog niet betaald');
+            $lines[] = "Totaal: € {$total} — Betaald: € {$paid} ({$label})";
+        }
+        if (!empty($data['booking_detail_url'])) {
+            $lines[] = 'Beheer op privewellness.nl: ' . $data['booking_detail_url'];
+        }
+
+        return implode("\n", $lines);
     }
 
     public function deleteAppointment(int $appointmentId): bool

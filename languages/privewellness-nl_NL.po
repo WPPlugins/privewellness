@@ -1,0 +1,138 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: PriveWellness.nl 1.5.0\n"
+"Report-Msgid-Bugs-To: https://privewellness.nl\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: nl_NL\n"
+"X-Domain: privewellness\n"
+
+msgid "Settings saved!"
+msgstr "Instellingen opgeslagen!"
+
+msgid "No supported booking system found."
+msgstr "Geen ondersteund boekingssysteem gevonden."
+
+msgid "Install and activate a supported booking system to use synchronisation."
+msgstr "Installeer en activeer een ondersteund boekingssysteem om de synchronisatie te gebruiken."
+
+msgid "Booking system:"
+msgstr "Boekingssysteem:"
+
+msgid "Widget colour"
+msgstr "Widget kleur"
+
+msgid "Choose the accent colour of the booking-calendar widget (shortcode %s)."
+msgstr "Kies de accentkleur van de boekingskalender-widget (shortcode %s)."
+
+msgid "Save colour"
+msgstr "Kleur opslaan"
+
+msgid "Connected to PriveWellness.nl"
+msgstr "Verbonden met PriveWellness.nl"
+
+msgid "This website is successfully linked to your PriveWellness account."
+msgstr "Deze website is succesvol gekoppeld aan je PriveWellness account."
+
+msgid "Advanced settings"
+msgstr "Geavanceerde instellingen"
+
+msgid "Connection ID"
+msgstr "Koppeling ID"
+
+msgid "Save"
+msgstr "Opslaan"
+
+msgid "Disconnect"
+msgstr "Verbinding verbreken"
+
+msgid "Connect with PriveWellness.nl"
+msgstr "Koppel met PriveWellness.nl"
+
+msgid "Share the pairing code below with PriveWellness. We'll connect your site for you."
+msgstr "Geef onderstaande koppelcode door aan PriveWellness. Wij koppelen je site dan voor je."
+
+msgid "Your pairing code:"
+msgstr "Je koppelcode:"
+
+msgid "Waiting for PriveWellness to complete the connection… Keep this page open."
+msgstr "Wachten tot PriveWellness de koppeling voltooit… Houd deze pagina open."
+
+msgid "The connection ID must be a valid value (e.g. 01234567-89ab-cdef-0123-456789abcdef)."
+msgstr "De koppeling ID moet een geldige waarde zijn (bijv. 01234567-89ab-cdef-0123-456789abcdef)."
+
+msgid "Settings"
+msgstr "Instellingen"
+
+msgid "Synchronisation"
+msgstr "Synchronisatie"
+
+msgid "Access denied."
+msgstr "Geen toegang."
+
+msgid "Synchronisation log"
+msgstr "Synchronisatie-logboek"
+
+msgid "All server-to-server communication between this website and the PriveWellness platform: incoming bookings, availability requests, the connection handshake, and bookings sent back from this site."
+msgstr "Alle server-naar-server communicatie tussen deze website en het PriveWellness-platform. Boekingen die binnenkomen, beschikbaarheid die wordt opgevraagd, de koppeling, en boekingen die deze site terugstuurt."
+
+msgid "Log cleared."
+msgstr "Logboek gewist."
+
+msgid "No synchronisation recorded yet."
+msgstr "Nog geen synchronisatie geregistreerd."
+
+msgid "Time"
+msgstr "Tijd"
+
+msgid "Direction"
+msgstr "Richting"
+
+msgid "Action"
+msgstr "Actie"
+
+msgid "Reference"
+msgstr "Referentie"
+
+msgid "Status"
+msgstr "Status"
+
+msgid "HTTP"
+msgstr "HTTP"
+
+msgid "Message"
+msgstr "Bericht"
+
+msgid "All"
+msgstr "Alles"
+
+msgid "Success"
+msgstr "Geslaagd"
+
+msgid "Error"
+msgstr "Fout"
+
+msgid "Rejected"
+msgstr "Geweigerd"
+
+msgid "Are you sure you want to clear the entire log?"
+msgstr "Weet je zeker dat je het hele logboek wilt wissen?"
+
+msgid "Clear log"
+msgstr "Logboek wissen"
+
+msgid "%d entries"
+msgstr "%d regels"
+
+msgid "%1$d of %2$d"
+msgstr "%1$d van %2$d"
+
+msgid "→ To platform"
+msgstr "→ Naar platform"
+
+msgid "← From platform"
+msgstr "← Van platform"
+
+msgid "Manage your booking"
+msgstr "Beheer je boeking"

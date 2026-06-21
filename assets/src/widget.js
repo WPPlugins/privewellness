@@ -7,6 +7,7 @@
 import { Application } from '@hotwired/stimulus';
 import UnitCalendarController from './controllers/unit-calendar_controller';
 import BookingWizardController from './controllers/booking-wizard_controller';
+import BookingManageController from './controllers/booking-manage_controller';
 
 import './styles/pw-calendar.scss';
 import './styles/pw-wizard.scss';
@@ -14,6 +15,7 @@ import './styles/pw-wizard.scss';
 function registerAll(app) {
     app.register('unit-calendar', UnitCalendarController);
     app.register('booking-wizard', BookingWizardController);
+    app.register('booking-manage', BookingManageController);
 }
 
 // Each shortcode renders a `<div data-pw-widget>` host containing the

@@ -1,0 +1,138 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: PriveWellness.nl 1.5.0\n"
+"Report-Msgid-Bugs-To: https://privewellness.nl\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: \n"
+"X-Domain: privewellness\n"
+
+msgid "Settings saved!"
+msgstr ""
+
+msgid "No supported booking system found."
+msgstr ""
+
+msgid "Install and activate a supported booking system to use synchronisation."
+msgstr ""
+
+msgid "Booking system:"
+msgstr ""
+
+msgid "Widget colour"
+msgstr ""
+
+msgid "Choose the accent colour of the booking-calendar widget (shortcode %s)."
+msgstr ""
+
+msgid "Save colour"
+msgstr ""
+
+msgid "Connected to PriveWellness.nl"
+msgstr ""
+
+msgid "This website is successfully linked to your PriveWellness account."
+msgstr ""
+
+msgid "Advanced settings"
+msgstr ""
+
+msgid "Connection ID"
+msgstr ""
+
+msgid "Save"
+msgstr ""
+
+msgid "Disconnect"
+msgstr ""
+
+msgid "Connect with PriveWellness.nl"
+msgstr ""
+
+msgid "Share the pairing code below with PriveWellness. We'll connect your site for you."
+msgstr ""
+
+msgid "Your pairing code:"
+msgstr ""
+
+msgid "Waiting for PriveWellness to complete the connection… Keep this page open."
+msgstr ""
+
+msgid "The connection ID must be a valid value (e.g. 01234567-89ab-cdef-0123-456789abcdef)."
+msgstr ""
+
+msgid "Settings"
+msgstr ""
+
+msgid "Synchronisation"
+msgstr ""
+
+msgid "Access denied."
+msgstr ""
+
+msgid "Synchronisation log"
+msgstr ""
+
+msgid "All server-to-server communication between this website and the PriveWellness platform: incoming bookings, availability requests, the connection handshake, and bookings sent back from this site."
+msgstr ""
+
+msgid "Log cleared."
+msgstr ""
+
+msgid "No synchronisation recorded yet."
+msgstr ""
+
+msgid "Time"
+msgstr ""
+
+msgid "Direction"
+msgstr ""
+
+msgid "Action"
+msgstr ""
+
+msgid "Reference"
+msgstr ""
+
+msgid "Status"
+msgstr ""
+
+msgid "HTTP"
+msgstr ""
+
+msgid "Message"
+msgstr ""
+
+msgid "All"
+msgstr ""
+
+msgid "Success"
+msgstr ""
+
+msgid "Error"
+msgstr ""
+
+msgid "Rejected"
+msgstr ""
+
+msgid "Are you sure you want to clear the entire log?"
+msgstr ""
+
+msgid "Clear log"
+msgstr ""
+
+msgid "%d entries"
+msgstr ""
+
+msgid "%1$d of %2$d"
+msgstr ""
+
+msgid "→ To platform"
+msgstr ""
+
+msgid "← From platform"
+msgstr ""
+
+msgid "Manage your booking"
+msgstr ""

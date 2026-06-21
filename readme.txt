@@ -4,7 +4,7 @@ Tags: booking, wellness, appointments, calendar, availability
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.4.0
+Stable tag: 1.5.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -95,6 +95,12 @@ Deactivating keeps your settings. Permanently deleting the plugin automatically 
 
 == Changelog ==
 
+= 1.5.0 =
+* Your booking system now receives the full booking: the chosen arrangement, extra's, guest count and the amount paid (full or a deposit) — instead of an empty placeholder appointment.
+* New on-site "Beheer je boeking" view: from the confirmation e-mail the customer lands on your own site to see their booking, pay the remaining balance, or cancel (with a clear overview of what they get back).
+* Confirmation e-mails for bookings made through your site now use your own logo and name.
+* The plugin's admin interface is now translatable, with a bundled Dutch (nl_NL) translation.
+
 = 1.4.0 =
 * Clearer guest selection: the "extra guests / children" controls now sit in their own titled "Aantal gasten" card so they stay visible below a long list of timeslots, and each shows the surcharge per extra guest.
 * Added a small "Powered by PriveWellness.nl" footer to the widget.
@@ -129,6 +135,9 @@ Deactivating keeps your settings. Permanently deleting the plugin automatically 
 * Adapter architecture for extensibility to more booking systems.
 
 == Upgrade Notice ==
+
+= 1.5.0 =
+Richer booking-system sync (arrangement, extra's, paid amount) and an on-site "Beheer je boeking" view. No action needed.
 
 = 1.4.0 =
 Clearer guest selection (a dedicated card with per-guest pricing) and a "Powered by PriveWellness.nl" footer. No action needed.

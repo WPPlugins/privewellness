@@ -20,6 +20,14 @@ interface BookingAdapterInterface
      */
     public function createAppointment(array $data): array;
 
+    /**
+     * Update the payment state (paid amount + full/partial) of an already-created
+     * appointment. $data carries total_cents / paid_cents / payment_status.
+     *
+     * @param array<string, mixed> $data
+     */
+    public function updateAppointmentPayment(int $appointmentId, array $data): bool;
+
     public function deleteAppointment(int $appointmentId): bool;
 
     /**

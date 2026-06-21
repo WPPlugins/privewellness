@@ -48,8 +48,49 @@ class Proxy
         if (preg_match('#/booking/view/([A-Za-z0-9]+)/?$#', $path, $m)) {
             // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- public Stripe-return landing; status is a display flag.
             $status = isset($_GET['status']) ? sanitize_text_field(wp_unslash($_GET['status'])) : '';
-            $this->bounceToReturnUrl($m[1], $status);
+            $this->bounceToReturnUrl($m[1], $status); // exits if the wizard cookie is set
+            // No wizard cookie: this is the "Beheer je boeking" link from the
+            // confirmation e-mail — render the on-site booking-management view.
+            $this->renderBookingManagePage($m[1]);
         }
+    }
+
+    /**
+     * Standalone "manage my booking" page (booking-manage widget) on the owner's
+     * own domain. Loads the booking immediately with pay-remaining + cancel.
+     */
+    private function renderBookingManagePage(string $reference): void
+    {
+        $accent = sanitize_hex_color((string) get_option(Settings::COLOR_OPTION_KEY, Settings::DEFAULT_COLOR)) ?: Settings::DEFAULT_COLOR;
+        $baseUrl = home_url('index.php?rest_route=/privewellness/v1/');
+        $distPath = PRIVEWELLNESS_PLUGIN_PATH . 'assets/dist/';
+        $distUrl  = PRIVEWELLNESS_PLUGIN_URL . 'assets/dist/';
+        $cssVer = file_exists($distPath . 'widget.css') ? filemtime($distPath . 'widget.css') : PRIVEWELLNESS_VERSION;
+        $jsVer  = file_exists($distPath . 'widget.js') ? filemtime($distPath . 'widget.js') : PRIVEWELLNESS_VERSION;
+        $cssUrl = $distUrl . 'widget.css?ver=' . $cssVer;
+        $jsUrl  = $distUrl . 'widget.js?ver=' . $jsVer;
+
+        nocache_headers();
+        status_header(200);
+        header('Content-Type: text/html; charset=utf-8');
+
+        $host = '<div class="pw-booking-host" data-pw-widget data-pw-css-url="' . esc_url($cssUrl) . '">'
+            . '<div class="pw-bm-card" data-controller="booking-manage"'
+            . ' data-booking-manage-reference-value="' . esc_attr($reference) . '"'
+            . ' data-booking-manage-base-url-value="' . esc_attr($baseUrl) . '"'
+            . ' data-booking-manage-accent-value="' . esc_attr($accent) . '"></div></div>';
+
+        echo '<!DOCTYPE html><html ' . get_language_attributes() . '><head><meta charset="utf-8">'
+            . '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            . '<meta name="robots" content="noindex">'
+            . '<title>' . esc_html__('Manage your booking', 'privewellness') . ' — ' . esc_html(get_bloginfo('name')) . '</title>'
+            . '<link rel="stylesheet" href="' . esc_url($cssUrl) . '">'
+            . '<style>body{margin:0;background:#f4efe6;min-height:100vh;display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;}.pw-booking-host{width:100%;max-width:920px;}</style>'
+            . '</head><body>'
+            . $host
+            . '<script src="' . esc_url($jsUrl) . '"></script>'
+            . '</body></html>';
+        exit;
     }
 
     /**
@@ -122,6 +163,40 @@ class Proxy
             'callback'            => [$this, 'booking_view'],
             'permission_callback' => '__return_true',
         ]);
+
+        // A single booking's details for the on-site "manage my booking" view.
+        register_rest_route($ns, '/widget/booking/(?P<reference>[A-Za-z0-9]+)', [
+            'methods'             => 'GET',
+            'callback'            => [$this, 'widget_booking'],
+            'permission_callback' => '__return_true',
+        ]);
+
+        // Cancel a booking from the manage view.
+        register_rest_route($ns, '/widget/booking/(?P<reference>[A-Za-z0-9]+)/cancel', [
+            'methods'             => 'POST',
+            'callback'            => [$this, 'widget_booking_cancel'],
+            'permission_callback' => '__return_true',
+        ]);
+    }
+
+    public function widget_booking(WP_REST_Request $request): WP_REST_Response
+    {
+        $response = $this->remote_get('/api/widget/booking/' . rawurlencode(sanitize_text_field($request['reference'])));
+        if (is_wp_error($response)) {
+            return new WP_REST_Response(['message' => 'Request failed'], 502);
+        }
+
+        return new WP_REST_Response(
+            json_decode(wp_remote_retrieve_body($response), true),
+            wp_remote_retrieve_response_code($response) ?: 200
+        );
+    }
+
+    public function widget_booking_cancel(WP_REST_Request $request): WP_REST_Response
+    {
+        return $this->json_passthrough(
+            $this->remote_post('/api/widget/booking/' . rawurlencode(sanitize_text_field($request['reference'])) . '/cancel', $request)
+        );
     }
 
     public function planning(WP_REST_Request $request): WP_REST_Response

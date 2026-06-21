@@ -25,8 +25,8 @@ class SyncLogAdmin
     {
         add_submenu_page(
             'privewellness-settings',
-            __('Synchronisatie', 'privewellness'),
-            __('Synchronisatie', 'privewellness'),
+            __('Synchronisation', 'privewellness'),
+            __('Synchronisation', 'privewellness'),
             'manage_options',
             self::MENU_SLUG,
             [$this, 'render']
@@ -36,7 +36,7 @@ class SyncLogAdmin
     public function handle_clear(): void
     {
         if (!current_user_can('manage_options')) {
-            wp_die(esc_html__('Geen toegang.', 'privewellness'));
+            wp_die(esc_html__('Access denied.', 'privewellness'));
         }
 
         check_admin_referer(self::CLEAR_ACTION);
@@ -70,20 +70,20 @@ class SyncLogAdmin
         $rows = SyncLog::recent(self::PER_PAGE, $offset, $filters);
 
         echo '<div class="wrap">';
-        echo '<h1>' . esc_html__('Synchronisatie-logboek', 'privewellness') . '</h1>';
+        echo '<h1>' . esc_html__('Synchronisation log', 'privewellness') . '</h1>';
         echo '<p class="description">'
-            . esc_html__('Alle server-naar-server communicatie tussen deze website en het PriveWellness-platform. Boekingen die binnenkomen, beschikbaarheid die wordt opgevraagd, de koppeling, en boekingen die deze site terugstuurt.', 'privewellness')
+            . esc_html__('All server-to-server communication between this website and the PriveWellness platform: incoming bookings, availability requests, the connection handshake, and bookings sent back from this site.', 'privewellness')
             . '</p>';
 
         if (isset($_GET['cleared'])) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
             echo '<div class="notice notice-success is-dismissible"><p>'
-                . esc_html__('Logboek gewist.', 'privewellness') . '</p></div>';
+                . esc_html__('Log cleared.', 'privewellness') . '</p></div>';
         }
 
         $this->render_filter_tabs($status);
 
         if (empty($rows)) {
-            echo '<p>' . esc_html__('Nog geen synchronisatie geregistreerd.', 'privewellness') . '</p>';
+            echo '<p>' . esc_html__('No synchronisation recorded yet.', 'privewellness') . '</p>';
             echo '</div>';
             return;
         }
@@ -94,13 +94,13 @@ class SyncLogAdmin
 
         echo '<table class="widefat striped">';
         echo '<thead><tr>'
-            . '<th>' . esc_html__('Tijd', 'privewellness') . '</th>'
-            . '<th>' . esc_html__('Richting', 'privewellness') . '</th>'
-            . '<th>' . esc_html__('Actie', 'privewellness') . '</th>'
-            . '<th>' . esc_html__('Referentie', 'privewellness') . '</th>'
+            . '<th>' . esc_html__('Time', 'privewellness') . '</th>'
+            . '<th>' . esc_html__('Direction', 'privewellness') . '</th>'
+            . '<th>' . esc_html__('Action', 'privewellness') . '</th>'
+            . '<th>' . esc_html__('Reference', 'privewellness') . '</th>'
             . '<th>' . esc_html__('Status', 'privewellness') . '</th>'
             . '<th>' . esc_html__('HTTP', 'privewellness') . '</th>'
-            . '<th>' . esc_html__('Bericht', 'privewellness') . '</th>'
+            . '<th>' . esc_html__('Message', 'privewellness') . '</th>'
             . '</tr></thead><tbody>';
 
         foreach ($rows as $row) {
@@ -126,10 +126,10 @@ class SyncLogAdmin
     {
         $base = admin_url('admin.php');
         $tabs = [
-            ''                       => __('Alles', 'privewellness'),
-            SyncLog::STATUS_SUCCESS  => __('Geslaagd', 'privewellness'),
-            SyncLog::STATUS_ERROR    => __('Fout', 'privewellness'),
-            SyncLog::STATUS_REJECTED => __('Geweigerd', 'privewellness'),
+            ''                       => __('All', 'privewellness'),
+            SyncLog::STATUS_SUCCESS  => __('Success', 'privewellness'),
+            SyncLog::STATUS_ERROR    => __('Error', 'privewellness'),
+            SyncLog::STATUS_REJECTED => __('Rejected', 'privewellness'),
         ];
 
         echo '<ul class="subsubsub">';
@@ -153,8 +153,8 @@ class SyncLogAdmin
         echo '<input type="hidden" name="action" value="' . esc_attr(self::CLEAR_ACTION) . '">';
         wp_nonce_field(self::CLEAR_ACTION);
         echo '<button type="submit" class="button" onclick="return confirm(\''
-            . esc_js(__('Weet je zeker dat je het hele logboek wilt wissen?', 'privewellness'))
-            . '\');">' . esc_html__('Logboek wissen', 'privewellness') . '</button>';
+            . esc_js(__('Are you sure you want to clear the entire log?', 'privewellness'))
+            . '\');">' . esc_html__('Clear log', 'privewellness') . '</button>';
         echo '</form>';
     }
 
@@ -169,7 +169,7 @@ class SyncLogAdmin
         echo '<div class="tablenav-pages">';
         echo '<span class="displaying-num">' . sprintf(
             /* translators: %d: number of log entries */
-            esc_html__('%d regels', 'privewellness'),
+            esc_html__('%d entries', 'privewellness'),
             (int) $total
         ) . '</span>';
 
@@ -183,7 +183,7 @@ class SyncLogAdmin
             }
             echo '<span class="paging-input" style="margin:0 4px;">' . sprintf(
                 /* translators: 1: current page, 2: total pages */
-                esc_html__('%1$d van %2$d', 'privewellness'),
+                esc_html__('%1$d of %2$d', 'privewellness'),
                 $paged,
                 $pages
             ) . '</span> ';
@@ -201,16 +201,16 @@ class SyncLogAdmin
     private function direction_label(string $direction): string
     {
         return $direction === SyncLog::DIRECTION_OUT
-            ? __('→ Naar platform', 'privewellness')
-            : __('← Van platform', 'privewellness');
+            ? __('→ To platform', 'privewellness')
+            : __('← From platform', 'privewellness');
     }
 
     private function status_badge(string $status): string
     {
         $map = [
-            SyncLog::STATUS_SUCCESS  => ['#e6f4ea', '#1e7e34', __('Geslaagd', 'privewellness')],
-            SyncLog::STATUS_ERROR    => ['#fde8e8', '#c0392b', __('Fout', 'privewellness')],
-            SyncLog::STATUS_REJECTED => ['#fff4e5', '#b9770e', __('Geweigerd', 'privewellness')],
+            SyncLog::STATUS_SUCCESS  => ['#e6f4ea', '#1e7e34', __('Success', 'privewellness')],
+            SyncLog::STATUS_ERROR    => ['#fde8e8', '#c0392b', __('Error', 'privewellness')],
+            SyncLog::STATUS_REJECTED => ['#fff4e5', '#b9770e', __('Rejected', 'privewellness')],
         ];
         [$bg, $fg, $label] = $map[$status] ?? ['#eee', '#444', $status];
 

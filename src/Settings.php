@@ -76,14 +76,14 @@ class Settings
         settings_errors(self::OPTION_KEY);
 
         if ($saved && !get_settings_errors(self::OPTION_KEY)) {
-            echo '<div class="notice notice-success is-dismissible"><p>Instellingen opgeslagen!</p></div>';
+            echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__('Settings saved!', 'privewellness') . '</p></div>';
         }
 
         if (!$adapter) {
-            echo '<div class="notice notice-error"><p><strong>Geen ondersteund boekingssysteem gevonden.</strong> '
-                . 'Installeer en activeer een ondersteund boekingssysteem om de synchronisatie te gebruiken.</p></div>';
+            echo '<div class="notice notice-error"><p><strong>' . esc_html__('No supported booking system found.', 'privewellness') . '</strong> '
+                . esc_html__('Install and activate a supported booking system to use synchronisation.', 'privewellness') . '</p></div>';
         } else {
-            echo '<div class="notice notice-info"><p>Boekingssysteem: <strong>' . esc_html($adapter->getLabel()) . '</strong></p></div>';
+            echo '<div class="notice notice-info"><p>' . esc_html__('Booking system:', 'privewellness') . ' <strong>' . esc_html($adapter->getLabel()) . '</strong></p></div>';
         }
 
         if ($is_connected) {
@@ -102,12 +102,19 @@ class Settings
         $color = esc_attr(get_option(self::COLOR_OPTION_KEY, self::DEFAULT_COLOR));
 
         echo '<div class="card" style="max-width:600px;padding:20px;margin-top:20px;">
-            <h2 style="margin-top:0;">Widget kleur</h2>
-            <p>Kies de accentkleur van de boekingskalender-widget (shortcode <code>[privewellness_unit_calendar]</code>).</p>
+            <h2 style="margin-top:0;">' . esc_html__('Widget colour', 'privewellness') . '</h2>
+            <p>' . wp_kses(
+                sprintf(
+                    /* translators: %s: the shortcode tag */
+                    __('Choose the accent colour of the booking-calendar widget (shortcode %s).', 'privewellness'),
+                    '<code>[privewellness_unit_calendar]</code>'
+                ),
+                ['code' => []]
+            ) . '</p>
             <form method="post" action="options.php">';
         settings_fields('privewellness_widget_settings_group');
         echo '      <input type="text" name="' . esc_attr(self::COLOR_OPTION_KEY) . '" value="' . esc_attr($color) . '" class="privewellness-color-field" data-default-color="' . esc_attr(self::DEFAULT_COLOR) . '"/>';
-        submit_button('Kleur opslaan');
+        submit_button(__('Save colour', 'privewellness'));
         echo '  </form>
         </div>';
     }
@@ -115,26 +122,26 @@ class Settings
     private function render_connected_page(string $api_key): void
     {
         echo '<div class="card" style="max-width:600px;padding:20px;margin-top:20px;">
-            <h2 style="margin-top:0;"><span class="dashicons dashicons-yes-alt" style="color:#46b450;font-size:24px;margin-right:8px;"></span>Verbonden met PriveWellness.nl</h2>
-            <p>Deze website is succesvol gekoppeld aan je PriveWellness account.</p>
+            <h2 style="margin-top:0;"><span class="dashicons dashicons-yes-alt" style="color:#46b450;font-size:24px;margin-right:8px;"></span>' . esc_html__('Connected to PriveWellness.nl', 'privewellness') . '</h2>
+            <p>' . esc_html__('This website is successfully linked to your PriveWellness account.', 'privewellness') . '</p>
             <hr>
             <details>
-                <summary style="cursor:pointer;color:#666;">Geavanceerde instellingen</summary>
+                <summary style="cursor:pointer;color:#666;">' . esc_html__('Advanced settings', 'privewellness') . '</summary>
                 <form method="post" action="options.php" style="margin-top:15px;">';
         settings_fields('privewellness_settings_group');
         echo '      <table class="form-table">
                         <tr valign="top">
-                            <th scope="row">Koppeling ID</th>
+                            <th scope="row">' . esc_html__('Connection ID', 'privewellness') . '</th>
                             <td><input type="text" name="' . esc_attr(self::OPTION_KEY) . '" value="' . esc_attr($api_key) . '" class="regular-text"/></td>
                         </tr>
                     </table>';
-        submit_button('Opslaan');
+        submit_button(__('Save', 'privewellness'));
         echo '  </form>
                 <form method="post" action="options.php" style="margin-top:10px;">';
         settings_fields('privewellness_settings_group');
         echo '      <input type="hidden" name="' . esc_attr(self::OPTION_KEY) . '" value="">
                     <button type="submit" id="privewellness-disconnect-btn" class="button">
-                        <span class="dashicons dashicons-dismiss" style="margin-top:4px;margin-right:4px;"></span>Verbinding verbreken
+                        <span class="dashicons dashicons-dismiss" style="margin-top:4px;margin-right:4px;"></span>' . esc_html__('Disconnect', 'privewellness') . '
                     </button>
                 </form>
             </details>
@@ -146,13 +153,13 @@ class Settings
         $code = self::format_pairing_code($this->get_or_create_pairing_code());
 
         echo '<div class="card" style="max-width:600px;padding:20px;margin-top:20px;">
-            <h2 style="margin-top:0;">Koppel met PriveWellness.nl</h2>
-            <p>Geef onderstaande koppelcode door aan PriveWellness. Wij koppelen je site dan voor je.</p>
-            <p style="margin-bottom:6px;">Je koppelcode:</p>
+            <h2 style="margin-top:0;">' . esc_html__('Connect with PriveWellness.nl', 'privewellness') . '</h2>
+            <p>' . esc_html__('Share the pairing code below with PriveWellness. We\'ll connect your site for you.', 'privewellness') . '</p>
+            <p style="margin-bottom:6px;">' . esc_html__('Your pairing code:', 'privewellness') . '</p>
             <div id="privewellness-pairing-code" style="font-size:28px;font-weight:700;letter-spacing:3px;font-family:monospace;background:#f6f7f7;border:1px solid #dcdcde;border-radius:6px;padding:12px 16px;display:inline-block;">' . esc_html($code) . '</div>
             <p style="color:#666;margin-top:10px;">
                 <span class="dashicons dashicons-update" id="privewellness-pairing-spinner" style="margin-top:3px;"></span>
-                Wachten tot PriveWellness de koppeling voltooit&hellip; Houd deze pagina open.
+                ' . esc_html__('Waiting for PriveWellness to complete the connection… Keep this page open.', 'privewellness') . '
             </p>
         </div>';
     }
@@ -169,7 +176,7 @@ class Settings
             add_settings_error(
                 self::OPTION_KEY,
                 'invalid_uuid',
-                'De koppeling ID moet een geldige waarde zijn (bijv. 01234567-89ab-cdef-0123-456789abcdef).',
+                __('The connection ID must be a valid value (e.g. 01234567-89ab-cdef-0123-456789abcdef).', 'privewellness'),
                 'error'
             );
             return get_option(self::OPTION_KEY);
@@ -330,7 +337,7 @@ class Settings
         $link = sprintf(
             '<a href="%s">%s</a>',
             admin_url('admin.php?page=privewellness-settings'),
-            __('Instellingen', 'privewellness')
+            __('Settings', 'privewellness')
         );
         array_unshift($links, $link);
         return $links;
