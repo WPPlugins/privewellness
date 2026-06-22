@@ -4,7 +4,7 @@ Tags: booking, wellness, appointments, calendar, availability
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.6.1
+Stable tag: 1.7.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -95,6 +95,11 @@ Deactivating keeps your settings. Permanently deleting the plugin automatically 
 
 == Changelog ==
 
+= 1.7.0 =
+* Synced bookings now show the customer's chosen arrangement as the appointment's service — matched to your existing booking-system service by name (case-insensitive), including the default arrangement — instead of the generic placeholder service.
+* The appointment note now starts with a clear "Boeking via PriveWellness.nl" line.
+* Arrangementen show their image in the booking widget.
+
 = 1.6.1 =
 * Fix: reliably detect Booknetic across more editions and versions — including Booknetic Pro and split installs whose main file isn't booknetic/init.php — so the booking synchronisation connects correctly instead of falling back to a website-only connection.
 
@@ -142,6 +147,9 @@ Deactivating keeps your settings. Permanently deleting the plugin automatically 
 * Adapter architecture for extensibility to more booking systems.
 
 == Upgrade Notice ==
+
+= 1.7.0 =
+Synced appointments now reflect the chosen arrangement as the service (matched to your own service), with a clear "Boeking via PriveWellness.nl" note header. Recommended.
 
 = 1.6.1 =
 Fixes Booknetic detection for more editions/versions (incl. Booknetic Pro) so booking sync connects correctly. Recommended for Booknetic sites.

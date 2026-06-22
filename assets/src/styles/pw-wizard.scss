@@ -444,6 +444,13 @@ $green: #198754;
   background-color: var(--pw-accent-soft);
 }
 .pw-wiz-extra-thumb.is-empty { border: 1px solid color-mix(in srgb, var(--pw-accent) 18%, #fff); }
+// Arrangement card: a thumbnail left of the name (the slot button is a flex row).
+.pw-wiz-arr-left { display: flex; align-items: center; gap: 0.65rem; min-width: 0; }
+.pw-wiz-arr-thumb {
+  width: 42px; height: 42px; border-radius: 8px; flex: none;
+  background-size: cover; background-position: center;
+  background-color: var(--pw-accent-soft);
+}
 .pw-wiz-extra-info { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }
 .pw-wiz-extra-name { font-weight: 600; color: #1f2430; }
 .pw-wiz-extra-price { font-size: .9rem; color: #6b7280; }

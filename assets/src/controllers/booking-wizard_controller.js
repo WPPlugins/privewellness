@@ -1122,8 +1122,11 @@ export default class extends Controller {
                 const sel = this.state.arrangementId === a.id ? ' is-selected' : '';
                 const price = `<span class="pw-wiz-slot-price">${euro(base + a.surchargeCents)}</span>`;
                 const desc = a.description ? `<span class="pw-wiz-slot-sub">${esc(a.description)}</span>` : '';
+                const thumb = a.imageUrl
+                    ? `<span class="pw-wiz-arr-thumb" style="background-image:url('${esc(a.imageUrl)}')"></span>`
+                    : '';
                 html += `<button type="button" class="pw-wiz-slot${sel}" data-action="booking-wizard#pickArrangement" data-arr-id="${a.id}">
-                    <span class="pw-wiz-slot-time">${esc(a.name)}${desc ? ' ' + desc : ''}</span>
+                    <span class="pw-wiz-arr-left">${thumb}<span class="pw-wiz-slot-time">${esc(a.name)}${desc ? ' ' + desc : ''}</span></span>
                     ${price}
                 </button>`;
             });

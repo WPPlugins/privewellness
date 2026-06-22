@@ -126,7 +126,7 @@ class BookneticAdapter implements BookingAdapterInterface
         $endsAt = strtotime($data['end_date']);
 
         $wpdb->insert("{$prefix}bkntc_appointments", [
-            'service_id'  => $this->getServiceId(),
+            'service_id'  => $this->resolveServiceId($data['arrangement'] ?? ''),
             'staff_id'    => $data['staff_id'],
             'customer_id' => $customer_id,
             'starts_at'   => $startsAt,
@@ -162,7 +162,8 @@ class BookneticAdapter implements BookingAdapterInterface
      */
     private function buildNote(array $data): string
     {
-        $lines = [];
+        // Make the origin obvious at the very top of the note.
+        $lines = ['── Boeking via PriveWellness.nl ──'];
         if (!empty($data['arrangement'])) {
             $lines[] = 'Arrangement: ' . $data['arrangement'];
         }
@@ -312,6 +313,38 @@ class BookneticAdapter implements BookingAdapterInterface
             self::SERVICE_NAME
         ));
         return $id ? (int) $id : null;
+    }
+
+    /**
+     * The owner's matching Booknetic service for an arrangement name —
+     * case-insensitive + whitespace-tolerant — falling back to the generic
+     * PriveWellness sync service (then any service). Never creates a service.
+     */
+    private function resolveServiceId(string $arrangement): int
+    {
+        global $wpdb;
+        $prefix = $wpdb->prefix;
+
+        $arrangement = trim($arrangement);
+        if ($arrangement !== '') {
+            $id = $wpdb->get_var($wpdb->prepare(
+                "SELECT id FROM {$prefix}bkntc_services
+                 WHERE LOWER(TRIM(name)) = LOWER(TRIM(%s))
+                 ORDER BY id LIMIT 1",
+                $arrangement
+            ));
+            if ($id) {
+                return (int) $id;
+            }
+        }
+
+        $generic = $this->getServiceId();
+        if ($generic) {
+            return $generic;
+        }
+
+        $any = $wpdb->get_var("SELECT id FROM {$prefix}bkntc_services ORDER BY id LIMIT 1");
+        return $any ? (int) $any : 0;
     }
 
     /**

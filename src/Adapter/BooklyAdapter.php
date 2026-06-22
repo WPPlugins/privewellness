@@ -174,8 +174,13 @@ class BooklyAdapter implements BookingAdapterInterface
 
         $arrangement = trim($arrangement);
         if ($arrangement !== '') {
+            // Match the owner's existing Bookly service for this arrangement.
+            // Case-insensitive + whitespace-tolerant so "Basis" still matches
+            // "basis" / "Basis " etc. (never creates a service).
             $id = $wpdb->get_var($wpdb->prepare(
-                "SELECT id FROM {$prefix}bookly_services WHERE title = %s LIMIT 1",
+                "SELECT id FROM {$prefix}bookly_services
+                 WHERE LOWER(TRIM(title)) = LOWER(TRIM(%s))
+                 ORDER BY id LIMIT 1",
                 $arrangement
             ));
             if ($id) {
@@ -264,7 +269,8 @@ class BooklyAdapter implements BookingAdapterInterface
      */
     private function buildInternalNote(array $data): string
     {
-        $lines = [];
+        // Make the origin obvious at the very top of the note.
+        $lines = ['── Boeking via PriveWellness.nl ──'];
         if (!empty($data['arrangement'])) {
             $lines[] = 'Arrangement: ' . $data['arrangement'];
         }
