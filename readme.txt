@@ -4,7 +4,7 @@ Tags: booking, wellness, appointments, calendar, availability
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.7.0
+Stable tag: 1.8.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -95,6 +95,9 @@ Deactivating keeps your settings. Permanently deleting the plugin automatically 
 
 == Changelog ==
 
+= 1.8.0 =
+* Review requests for bookings made through your site now keep the guest on your own domain: the review link in the e-mail opens an on-site review page (four ratings — hygiene, hospitality, location, facilities — on a 1–10 scale) instead of sending the guest to privewellness.nl, matching the on-site "Beheer je boeking" view.
+
 = 1.7.0 =
 * Synced bookings now show the customer's chosen arrangement as the appointment's service — matched to your existing booking-system service by name (case-insensitive), including the default arrangement — instead of the generic placeholder service.
 * The appointment note now starts with a clear "Boeking via PriveWellness.nl" line.
@@ -147,6 +150,9 @@ Deactivating keeps your settings. Permanently deleting the plugin automatically 
 * Adapter architecture for extensibility to more booking systems.
 
 == Upgrade Notice ==
+
+= 1.8.0 =
+Review requests for bookings made through your site now open an on-site review page on your own domain (four 1–10 ratings) instead of privewellness.nl. No action needed.
 
 = 1.7.0 =
 Synced appointments now reflect the chosen arrangement as the service (matched to your own service), with a clear "Boeking via PriveWellness.nl" note header. Recommended.

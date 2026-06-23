@@ -34,6 +34,8 @@ class Proxy
         // path, not a REST route). Catch it here on any permalink structure and
         // bounce to the shortcode page (see handlePrettyBookingReturn()).
         add_action('template_redirect', [$this, 'handlePrettyBookingReturn']);
+        // Review-request links for widget bookings land on /review/{token}.
+        add_action('template_redirect', [$this, 'handleReviewPage']);
     }
 
     /**
@@ -86,6 +88,59 @@ class Proxy
             . '<title>' . esc_html__('Manage your booking', 'privewellness') . ' — ' . esc_html(get_bloginfo('name')) . '</title>'
             . '<link rel="stylesheet" href="' . esc_url($cssUrl) . '">'
             . '<style>body{margin:0;background:#f4efe6;min-height:100vh;display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;}.pw-booking-host{width:100%;max-width:920px;}</style>'
+            . '</head><body>'
+            . $host
+            . '<script src="' . esc_url($jsUrl) . '"></script>'
+            . '</body></html>';
+        exit;
+    }
+
+    /**
+     * Front-end catch for the review link at /review/{token}. For a booking made
+     * through the owner's widget the review-request e-mail points here (instead
+     * of privewellness.nl), so the guest reviews on the owner's own domain — the
+     * same idea as the "Beheer je boeking" view above.
+     */
+    public function handleReviewPage(): void
+    {
+        $uri = isset($_SERVER['REQUEST_URI']) ? sanitize_text_field(wp_unslash($_SERVER['REQUEST_URI'])) : '';
+        $path = (string) wp_parse_url($uri, PHP_URL_PATH);
+        if (preg_match('#/review/([a-f0-9]{40})/?$#', $path, $m)) {
+            $this->renderReviewPage($m[1]);
+        }
+    }
+
+    /**
+     * Standalone review page (review widget) on the owner's own domain. Loads the
+     * review by its one-time token and submits the four category ratings.
+     */
+    private function renderReviewPage(string $token): void
+    {
+        $accent = sanitize_hex_color((string) get_option(Settings::COLOR_OPTION_KEY, Settings::DEFAULT_COLOR)) ?: Settings::DEFAULT_COLOR;
+        $baseUrl = home_url('index.php?rest_route=/privewellness/v1/');
+        $distPath = PRIVEWELLNESS_PLUGIN_PATH . 'assets/dist/';
+        $distUrl  = PRIVEWELLNESS_PLUGIN_URL . 'assets/dist/';
+        $cssVer = file_exists($distPath . 'widget.css') ? filemtime($distPath . 'widget.css') : PRIVEWELLNESS_VERSION;
+        $jsVer  = file_exists($distPath . 'widget.js') ? filemtime($distPath . 'widget.js') : PRIVEWELLNESS_VERSION;
+        $cssUrl = $distUrl . 'widget.css?ver=' . $cssVer;
+        $jsUrl  = $distUrl . 'widget.js?ver=' . $jsVer;
+
+        nocache_headers();
+        status_header(200);
+        header('Content-Type: text/html; charset=utf-8');
+
+        $host = '<div class="pw-booking-host" data-pw-widget data-pw-css-url="' . esc_url($cssUrl) . '">'
+            . '<div class="pw-bm-card" data-controller="review"'
+            . ' data-review-token-value="' . esc_attr($token) . '"'
+            . ' data-review-base-url-value="' . esc_attr($baseUrl) . '"'
+            . ' data-review-accent-value="' . esc_attr($accent) . '"></div></div>';
+
+        echo '<!DOCTYPE html><html ' . get_language_attributes() . '><head><meta charset="utf-8">'
+            . '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            . '<meta name="robots" content="noindex">'
+            . '<title>' . esc_html__('Write a review', 'privewellness') . ' — ' . esc_html(get_bloginfo('name')) . '</title>'
+            . '<link rel="stylesheet" href="' . esc_url($cssUrl) . '">'
+            . '<style>body{margin:0;background:#f4efe6;min-height:100vh;display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;}.pw-booking-host{width:100%;max-width:560px;}</style>'
             . '</head><body>'
             . $host
             . '<script src="' . esc_url($jsUrl) . '"></script>'
@@ -177,6 +232,22 @@ class Proxy
             'callback'            => [$this, 'widget_booking_cancel'],
             'permission_callback' => '__return_true',
         ]);
+
+        // On-site review: GET loads the review by token, POST submits the ratings.
+        register_rest_route($ns, '/widget/review/(?P<token>[a-f0-9]{40})', [
+            'methods'             => ['GET', 'POST'],
+            'callback'            => [$this, 'widget_review'],
+            'permission_callback' => '__return_true',
+        ]);
+    }
+
+    public function widget_review(WP_REST_Request $request): WP_REST_Response
+    {
+        $path = '/api/widget/review/' . rawurlencode(sanitize_text_field($request['token']));
+
+        return $this->json_passthrough(
+            $request->get_method() === 'POST' ? $this->remote_post($path, $request) : $this->remote_get($path)
+        );
     }
 
     public function widget_booking(WP_REST_Request $request): WP_REST_Response

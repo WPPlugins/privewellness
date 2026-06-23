@@ -136,3 +136,6 @@ msgstr "← Van platform"
 
 msgid "Manage your booking"
 msgstr "Beheer je boeking"
+
+msgid "Write a review"
+msgstr "Schrijf een review"
