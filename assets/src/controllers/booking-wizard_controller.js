@@ -745,6 +745,7 @@ export default class extends Controller {
         this.state.dateIso = event.detail.iso;
         this.state.dateDisplay = event.detail.display;
         this.state.slot = null;
+        this._editingSlot = false; // a new date re-collapses to the preselected slot
         this.state.duration = null;
         this.state.extraGuests = 0;
         this.state.extraChildren = 0;
@@ -808,18 +809,9 @@ export default class extends Controller {
             return;
         }
 
-        let best = null;
-        (ctx.slots || []).forEach((s) => {
-            if (best === null || s.priceCents < best.priceCents) {
-                // Carry the duration in the label so the auto-selected slot reads
-                // "10:00 - 12:30 · 2,5 uur" in the summary, like a clicked slot does.
-                const label = s.durationMinutes ? `${s.label} · ${this._durHuman(s.durationMinutes)}` : s.label;
-                best = { id: String(s.id), label, priceCents: s.priceCents, originalPriceCents: s.originalPriceCents };
-            }
-        });
-        if (best) {
-            this.state.slot = { id: best.id, label: best.label, priceCents: best.priceCents, originalPriceCents: best.originalPriceCents };
-        }
+        // Fixed units: do NOT preselect a slot. The guest picks a time first, and
+        // only then does the list collapse to a summary (see renderSlotSlide). The
+        // default arrangement above still applies.
     }
 
     // --- step 2: timeslot + guests --------------------------------------
@@ -839,7 +831,13 @@ export default class extends Controller {
             return;
         }
 
-        html += isFlexible ? this.renderFlexibleOptions(ctx) : this.renderFixedOptions(ctx);
+        // Once a fixed slot is chosen, collapse the slot list to a one-line summary
+        // with a "Wijzig" button so the guest steppers below rise into view instead
+        // of hiding under a long list. "Wijzig" (editSlot) re-expands the list.
+        const collapsed = !isFlexible && this.state.slot && !this._editingSlot;
+        html += collapsed
+            ? this._slotChosenSummary()
+            : (isFlexible ? this.renderFlexibleOptions(ctx) : this.renderFixedOptions(ctx));
 
         // Extra-guest steppers are locked until a timeslot is chosen. Wrap them in
         // a distinct, titled card so they stay noticeable below a long slot list,
@@ -1063,8 +1061,28 @@ export default class extends Controller {
             flexSlotId: el.dataset.flexSlotId,   // undefined for fixed slots
             checkInTime: el.dataset.checkInTime,
         };
+        this._editingSlot = false; // collapse the list, surface the guest steppers
         this.renderSlotSlide();
         this.renderChrome();
+    }
+
+    // Collapsed view of the chosen slot (fixed units): the picked time + price and a
+    // "Wijzig" button that re-expands the slot list, keeping the guest steppers in
+    // view rather than below a long list.
+    _slotChosenSummary() {
+        const slot = this.state.slot;
+        return `<div class="pw-wiz-slot-chosen">
+            <div class="pw-wiz-slot-chosen-info">
+                <span class="pw-wiz-slot-chosen-time">${esc(slot.label)}</span>
+                ${this._priceTag(slot.priceCents, slot.originalPriceCents)}
+            </div>
+            <button type="button" class="pw-wiz-slot-edit" data-action="booking-wizard#editSlot">Wijzig</button>
+        </div>`;
+    }
+
+    editSlot() {
+        this._editingSlot = true;
+        this.renderSlotSlide();
     }
 
     guestPlus(event) {

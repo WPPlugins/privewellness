@@ -199,6 +199,23 @@ $green: #198754;
   &-slot-price.is-discounted { color: $green; }
   &-slot-was { text-decoration: line-through; color: $danger; font-weight: 600; font-size: 0.85em; margin-right: 0.5rem; }
 
+  // Collapsed chosen-slot summary (fixed units) + its "Wijzig" button. Mirrors a
+  // selected slot row; the guest steppers are revealed right below it.
+  &-slot-chosen {
+    display: flex; justify-content: space-between; align-items: center; gap: 0.75rem;
+    width: 100%; padding: 1.1rem 1.25rem; margin-bottom: 1.5rem;
+    border: 2px solid var(--pw-accent); border-radius: 0.9rem; background: var(--pw-accent-soft);
+    font-size: 1.1rem;
+  }
+  &-slot-chosen-info { display: flex; align-items: center; gap: 0.85rem; flex-wrap: wrap; }
+  &-slot-chosen-time { font-weight: 700; }
+  &-slot-edit {
+    flex: 0 0 auto; border: none; background: none; color: var(--pw-accent);
+    font-weight: 700; font-size: 0.95rem; cursor: pointer; padding: 0.25rem 0.4rem;
+    border-radius: 0.5rem; transition: opacity .15s;
+    &:hover { text-decoration: underline; }
+  }
+
   // ---- flexible: duration dropdown (compact even with many durations) ----
   &-select { display: block; margin-bottom: 1.25rem; }
   &-select-label { display: block; font-size: 0.85rem; color: $muted; font-weight: 600; margin-bottom: 0.35rem; }

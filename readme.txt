@@ -4,7 +4,7 @@ Tags: booking, wellness, appointments, calendar, availability
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.8.0
+Stable tag: 1.9.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -94,6 +94,9 @@ Deactivating keeps your settings. Permanently deleting the plugin automatically 
 2. The booking-calendar widget on a page: pick a date in the availability calendar, with live prices and discounts.
 
 == Changelog ==
+
+= 1.9.0 =
+* Booking widget: after you pick a time, the time list collapses to a compact summary with a "Wijzig" button, so the guest-count selection right below it is immediately visible instead of hidden under a long list. The widget no longer auto-selects the first timeslot — you choose one first.
 
 = 1.8.0 =
 * Review requests for bookings made through your site now keep the guest on your own domain: the review link in the e-mail opens an on-site review page (four ratings — hygiene, hospitality, location, facilities — on a 1–10 scale) instead of sending the guest to privewellness.nl, matching the on-site "Beheer je boeking" view.
