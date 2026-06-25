@@ -285,6 +285,9 @@ class BookneticAdapter implements BookingAdapterInterface
         ));
     }
 
+    /** @var array<string, array{event: string, id: int}> Queued sync events, flushed on shutdown. */
+    private array $pendingEvents = [];
+
     public function registerEventListeners(): void
     {
         $apiKey = get_option(\PriveWellness\Settings::OPTION_KEY);
@@ -292,17 +295,80 @@ class BookneticAdapter implements BookingAdapterInterface
             return;
         }
 
-        add_action('bkntc_appointment_created', function ($appointmentData) use ($apiKey) {
-            $this->forwardAppointmentEvent('created', $appointmentData, $apiKey);
+        // Booknetic fires these synchronously inside the booking / WooCommerce
+        // payment request. Forwarding inline made a BLOCKING HTTP call right in that
+        // path, so a slow/unreachable platform could stall Booknetic's approval step
+        // and leave the appointment stuck on "pending". Instead we queue the event
+        // and flush it on shutdown — after the response is sent — so the sync can
+        // never delay or break the booking/payment flow.
+        add_action('bkntc_appointment_created', function ($appointmentData) {
+            // The created hook passes the AppointmentRequestData object, which exposes
+            // `appointmentId` (not `id`) — unlike the deleted/mutation hooks, which
+            // pass the int id. Reading `->id` here used to yield null, so created
+            // bookings never synced at all; resolve the id properly.
+            $id = is_object($appointmentData)
+                ? ($appointmentData->appointmentId ?? null)
+                : (is_array($appointmentData) ? ($appointmentData['id'] ?? null) : $appointmentData);
+            $this->queueAppointmentEvent('created', $id);
         });
 
-        add_action('bkntc_appointment_deleted', function ($appointmentId) use ($apiKey) {
-            $this->forwardAppointmentEvent('deleted', ['id' => $appointmentId], $apiKey);
+        add_action('bkntc_appointment_deleted', function ($appointmentId) {
+            $this->queueAppointmentEvent('deleted', $appointmentId);
         });
 
-        add_action('bkntc_appointment_after_mutation', function ($appointmentId) use ($apiKey) {
-            $this->forwardAppointmentEvent('updated', ['id' => $appointmentId], $apiKey);
+        add_action('bkntc_appointment_after_mutation', function ($appointmentId) {
+            $this->queueAppointmentEvent('updated', $appointmentId);
         });
+    }
+
+    /** Queue an appointment event for delivery on shutdown (off the request's critical path). */
+    private function queueAppointmentEvent(string $event, $appointmentId): void
+    {
+        $appointmentId = (int) $appointmentId;
+        if ($appointmentId <= 0) {
+            return;
+        }
+
+        if (empty($this->pendingEvents)) {
+            add_action('shutdown', [$this, 'flushAppointmentEvents'], 100);
+        }
+
+        // Keyed so repeated events for the same appointment in one request collapse.
+        $this->pendingEvents[$event . ':' . $appointmentId] = ['event' => $event, 'id' => $appointmentId];
+    }
+
+    /** Deliver the queued events after the response is sent, so a slow sync can't stall the booking. */
+    public function flushAppointmentEvents(): void
+    {
+        $apiKey = get_option(\PriveWellness\Settings::OPTION_KEY);
+        if (empty($apiKey) || empty($this->pendingEvents)) {
+            return;
+        }
+
+        $events = $this->pendingEvents;
+        $this->pendingEvents = [];
+
+        // Send the response to the client first (PHP-FPM) so the blocking delivery
+        // adds no user-facing latency. A harmless no-op on other SAPIs.
+        if (function_exists('fastcgi_finish_request')) {
+            @fastcgi_finish_request();
+        }
+
+        foreach ($events as $e) {
+            try {
+                $this->forwardAppointmentEvent($e['event'], ['id' => $e['id']], $apiKey);
+            } catch (\Throwable $ex) {
+                // A sync failure must never surface into Booknetic / WooCommerce.
+                \PriveWellness\SyncLog::record(
+                    \PriveWellness\SyncLog::DIRECTION_OUT,
+                    'Boeking ' . $e['event'] . ' sync-fout',
+                    \PriveWellness\SyncLog::STATUS_ERROR,
+                    0,
+                    (string) $e['id'],
+                    $ex->getMessage()
+                );
+            }
+        }
     }
 
     public function getServiceId(): ?int

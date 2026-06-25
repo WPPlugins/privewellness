@@ -4,7 +4,7 @@ Tags: booking, wellness, appointments, calendar, availability
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.9.0
+Stable tag: 1.9.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -94,6 +94,9 @@ Deactivating keeps your settings. Permanently deleting the plugin automatically 
 2. The booking-calendar widget on a page: pick a date in the availability calendar, with live prices and discounts.
 
 == Changelog ==
+
+= 1.9.1 =
+* Booknetic: bookings made on your own site no longer get stuck on "pending". The sync to PriveWellness now runs after the page has responded instead of blocking the booking/payment request, so it can never delay or interrupt Booknetic's approval (e.g. when WooCommerce confirms the payment). Also fixes newly-created Booknetic appointments not being sent to PriveWellness at all.
 
 = 1.9.0 =
 * Booking widget: after you pick a time, the time list collapses to a compact summary with a "Wijzig" button, so the guest-count selection right below it is immediately visible instead of hidden under a long list. The widget no longer auto-selects the first timeslot — you choose one first.
