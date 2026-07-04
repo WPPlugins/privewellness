@@ -47,6 +47,35 @@ export default class extends Controller {
             this.element.innerHTML = '<div class="pw-wiz-error">We konden je boeking niet laden. Probeer het later opnieuw.</div>';
             return;
         }
+        if (this.booking.payable && this.booking.toPayCents > 0) {
+            await this._loadPaymentMethods();
+        }
+        this.render();
+    }
+
+    _selectedMethod() {
+        const methods = this.paymentMethods || [];
+        if (!methods.length) return null;
+        return methods.find((m) => m.id === this.selectedMethodId) || methods[0];
+    }
+
+    async _loadPaymentMethods() {
+        try {
+            const res = await fetch(`${this.baseUrlValue}widget/payment-methods`, {
+                headers: { Accept: 'application/json' },
+            });
+            const data = await res.json();
+            if (Array.isArray(data) && data.length) {
+                this.paymentMethods = data;
+                if (!this.selectedMethodId) this.selectedMethodId = data[0].id;
+            }
+        } catch (e) {
+            // Fall back: pay() uses the default method and the server applies the fee.
+        }
+    }
+
+    selectMethod(event) {
+        this.selectedMethodId = event.currentTarget.dataset.method;
         this.render();
     }
 
@@ -68,9 +97,26 @@ export default class extends Controller {
             + `${p.iconUrl ? `<img class="pw-bm-pay-icon" src="${esc(p.iconUrl)}" alt="" width="34">` : ''}</span>`
             + `<span class="pw-bm-row-value">${esc(p.amountFormatted)}<small>${esc(p.dateFormatted)}</small></span></div>`).join('');
 
+        // Payment method picker for the remainder — rendered from the platform
+        // catalog (fetched in load()), so a new method needs no widget change.
+        const methods = this.paymentMethods || [];
+        const selected = this._selectedMethod();
+        const feeCents = (b.payable && b.toPayCents > 0 && selected) ? (selected.transactionCostCents || 0) : 0;
+
+        const methodPicker = (b.payable && b.toPayCents > 0 && methods.length)
+            ? `<div class="pw-wiz-method-heading">Betaalmethode</div>
+               <div class="pw-wiz-methods">${methods.map((m) => `
+                 <button type="button" class="pw-wiz-method${selected && m.id === selected.id ? ' is-selected' : ''}"
+                         data-action="booking-manage#selectMethod" data-method="${esc(m.id)}">
+                   ${m.iconUrl
+                       ? `<img class="pw-wiz-method-logo" src="${esc(m.iconUrl)}" alt="${esc(m.label)}">`
+                       : `<span>${esc(m.label)}</span>`}
+                 </button>`).join('')}</div>`
+            : '';
+
         const actions = [];
         if (b.payable && b.toPayCents > 0) {
-            actions.push(`<button type="button" class="pw-wiz-pay" data-action="booking-manage#pay">Betaal restbedrag (${b.toPayFormatted})</button>`);
+            actions.push(`<button type="button" class="pw-wiz-pay" data-action="booking-manage#pay">Betaal restbedrag (${euro(b.toPayCents + feeCents)})</button>`);
         }
         if (b.cancellable) {
             actions.push('<button type="button" class="pw-bm-cancel" data-action="booking-manage#cancel">Annuleer boeking</button>');
@@ -112,9 +158,13 @@ export default class extends Controller {
                         <div class="pw-bm-lines">${detailLines}</div>
                         ${this.row('Totaalprijs', b.totalFormatted, 'total')}
                         ${paymentLines ? `<div class="pw-bm-payments">${paymentLines}</div>` : ''}
+                        ${(b.transactionCostsPaidCents || 0) > 0 ? this.row('Transactiekosten', b.transactionCostsPaidFormatted) : ''}
                         ${b.paidCents > 0 ? this.row('Totaal betaald', b.paidFormatted, 'paid') : ''}
                         ${b.toPayCents > 0 ? this.row('Nog te betalen', b.toPayFormatted, 'topay') : ''}
+                        ${feeCents > 0 ? this.row('Transactiekosten', '+ ' + euro(feeCents)) : ''}
                     </div>
+
+                    ${methodPicker}
 
                     <p class="pw-bm-msg" hidden></p>
                     ${actions.length ? `<div class="pw-bm-actions">${actions.join('')}</div>` : ''}
@@ -145,7 +195,7 @@ export default class extends Controller {
         btn.textContent = 'Bezig…';
         const body = new URLSearchParams();
         body.set('create_payment_booking[paymentAmountType]', 'full');
-        body.set('create_payment_booking[paymentMethod]', 'ideal');
+        body.set('create_payment_booking[paymentMethod]', (this._selectedMethod() || {}).id || 'ideal');
         body.set('create_payment_booking[pay]', '');
         try {
             const res = await fetch(`${this.baseUrlValue}booking/payment-overview/${encodeURIComponent(this.referenceValue)}`, {

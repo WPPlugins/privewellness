@@ -50,6 +50,16 @@ $green: #198754;
   :where(button, input, select, textarea) { font: inherit; color: inherit; letter-spacing: inherit; }
   :where(a) { color: var(--pw-accent); text-decoration: none; }
 
+  // Consistent focus indicator: replace the browser's default outline (which
+  // shows as a black border on any field lacking a component :focus rule, e.g.
+  // the gift-card inputs) with the widget's accent ring.
+  :where(input, select, textarea):focus,
+  :where(input, select, textarea):focus-visible {
+    outline: none;
+    border-color: var(--pw-accent);
+    box-shadow: 0 0 0 4px var(--pw-accent-soft);
+  }
+
   // ---- self-contained spinner (no FontAwesome dependency; works in Shadow DOM) ----
   .pw-spinner {
     display: inline-block; width: 1.6rem; height: 1.6rem; vertical-align: middle;
@@ -779,3 +789,37 @@ a.pw-bm-link {
 }
 .pw-rv-card .pw-bm-hero { margin-bottom: 0.9rem; }
 .pw-rv-link-btn { display: block; width: 100%; text-align: center; text-decoration: none; margin-top: 1.4rem; }
+
+/* Payment method picker — buttons rendered dynamically from the platform's
+   payment-method catalog, so adding a method needs no widget change. */
+.pw-wiz-method-heading {
+  font-weight: 700;
+  margin: 0.9rem 0 0.5rem;
+}
+.pw-wiz-methods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+.pw-wiz-method {
+  flex: 1 1 0;
+  min-width: 90px;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem;
+  background: #fff;
+  border: 1.5px solid $line;
+  border-radius: 0.8rem;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+
+  &-logo { max-height: 28px; max-width: 100%; width: auto; }
+
+  &.is-selected {
+    border-color: var(--pw-accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--pw-accent) 25%, transparent);
+  }
+}

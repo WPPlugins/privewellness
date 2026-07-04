@@ -190,6 +190,13 @@ class Proxy
             'permission_callback' => '__return_true',
         ]);
 
+        // Selectable payment methods + transaction fee for the payment step.
+        register_rest_route($ns, '/widget/payment-methods', [
+            'methods'             => 'GET',
+            'callback'            => [$this, 'widget_payment_methods'],
+            'permission_callback' => '__return_true',
+        ]);
+
         // Structured timeslot data for the custom wizard slide (JSON).
         register_rest_route($ns, '/widget/timeslots/(?P<uuid>[0-9a-fA-F-]{36})/(?P<date>[0-9]{4}-[0-9]{1,2}-[0-9]{1,2})', [
             'methods'             => 'GET',
@@ -299,6 +306,19 @@ class Proxy
     public function widget_units(WP_REST_Request $request): WP_REST_Response
     {
         $response = $this->remote_get('/api/widget/units');
+        if (is_wp_error($response)) {
+            return new WP_REST_Response(['message' => 'Request failed'], 502);
+        }
+
+        return new WP_REST_Response(
+            json_decode(wp_remote_retrieve_body($response), true),
+            wp_remote_retrieve_response_code($response) ?: 200
+        );
+    }
+
+    public function widget_payment_methods(WP_REST_Request $request): WP_REST_Response
+    {
+        $response = $this->remote_get('/api/widget/payment-methods');
         if (is_wp_error($response)) {
             return new WP_REST_Response(['message' => 'Request failed'], 502);
         }

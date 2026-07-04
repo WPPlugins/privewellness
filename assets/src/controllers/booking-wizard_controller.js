@@ -69,6 +69,8 @@ export default class extends Controller {
             extras: {},             // { extraId: quantity }
             customer: { firstName: '', lastName: '', emailAddress: '', phoneNumber: '' },
             reference: null,
+            paymentMethods: null,   // [{id,label,iconUrl,transactionCostCents}] from the platform
+            paymentMethod: null,    // selected method id (defaults to the first)
         };
     }
 
@@ -1322,10 +1324,35 @@ export default class extends Controller {
         const numVal = isDemo ? ` value="${esc(this.demoCardValue)}"` : '';
         const pinVal = isDemo ? ` value="${esc(this.demoPincodeValue)}"` : '';
 
+        const selected = this._selectedMethod();
+        const feeCents = selected ? (selected.transactionCostCents || 0) : 0;
+        const methods = this.state.paymentMethods || [];
+
+        // Method picker, rendered from the platform's catalog so a new method
+        // needs no widget change. Each carries its own transaction fee.
+        const methodsHtml = methods.length
+            ? `<div class="pw-wiz-methods">${methods.map((m) => `
+                <button type="button"
+                        class="pw-wiz-method${selected && m.id === selected.id ? ' is-selected' : ''}"
+                        data-action="booking-wizard#selectMethod" data-method="${esc(m.id)}"
+                        aria-pressed="${selected && m.id === selected.id ? 'true' : 'false'}">
+                    ${m.iconUrl
+                        ? `<img class="pw-wiz-method-logo" src="${esc(m.iconUrl)}" alt="${esc(m.label)}">`
+                        : `<span>${esc(m.label)}</span>`}
+                </button>`).join('')}</div>`
+            : '';
+
+        const feeRow = feeCents > 0
+            ? `<div class="pw-wiz-sum-row"><span>Transactiekosten</span><span>+ ${euro(feeCents)}</span></div>`
+            : '';
+
         this.paymentTarget.innerHTML = `
             <h3 class="pw-wiz-title">Betaling</h3>
-            <div class="pw-wiz-sum-lines pw-wiz-pay-lines">${this._breakdownRowsHtml()}</div>
-            <div class="pw-wiz-total-row"><span>Totaal</span><strong>${euro(this.totalCents())}</strong></div>
+            <div class="pw-wiz-sum-lines pw-wiz-pay-lines">${this._breakdownRowsHtml()}${feeRow}</div>
+            <div class="pw-wiz-total-row"><span>Totaal</span><strong>${euro(this.totalCents() + feeCents)}</strong></div>
+
+            ${methods.length ? '<div class="pw-wiz-method-heading">Betaalmethode</div>' : ''}
+            ${methodsHtml}
 
             <details class="pw-wiz-card">
                 <summary>Cadeaubon inwisselen</summary>
@@ -1339,8 +1366,40 @@ export default class extends Controller {
             </details>
 
             <button type="button" class="pw-wiz-pay" data-action="booking-wizard#pay">
-                Betalen met iDEAL
+                Betalen${selected ? ` met ${esc(selected.label)}` : ''}
             </button>`;
+
+        // Lazy-load the methods the first time we reach this step, then re-render.
+        if (this.state.paymentMethods === null) this._loadPaymentMethods();
+    }
+
+    // The selected method object, or the first available one as the default.
+    _selectedMethod() {
+        const methods = this.state.paymentMethods || [];
+        if (!methods.length) return null;
+        return methods.find((m) => m.id === this.state.paymentMethod) || methods[0];
+    }
+
+    async _loadPaymentMethods() {
+        this.state.paymentMethods = [];   // mark as loading so we don't refetch
+        try {
+            const res = await fetch(`${this.baseUrlValue}widget/payment-methods`, {
+                headers: { Accept: 'application/json' },
+            });
+            const data = await res.json();
+            if (Array.isArray(data) && data.length) {
+                this.state.paymentMethods = data;
+                if (!this.state.paymentMethod) this.state.paymentMethod = data[0].id;
+            }
+        } catch (e) {
+            // Leave it empty; pay() still works and the server applies the fee.
+        }
+        if (this.step === 'payment') this.renderPaymentSlide();
+    }
+
+    selectMethod(event) {
+        this.state.paymentMethod = event.currentTarget.dataset.method;
+        this.renderPaymentSlide();
     }
 
     async applyCard() {
@@ -1382,7 +1441,7 @@ export default class extends Controller {
 
         const body = new URLSearchParams();
         body.set('create_payment_booking[paymentAmountType]', 'full');
-        body.set('create_payment_booking[paymentMethod]', 'ideal');
+        body.set('create_payment_booking[paymentMethod]', (this._selectedMethod() || {}).id || 'ideal');
         body.set('create_payment_booking[pay]', '');
         if (this.cardApplied) {
             body.set('create_payment_booking[cardNumber]', this.cardApplied.number);
@@ -1398,7 +1457,7 @@ export default class extends Controller {
             });
             data = await res.json();
         } catch (e) {
-            btn.disabled = false; btn.textContent = 'Betalen met iDEAL';
+            btn.disabled = false; this.renderPaymentSlide();
             return;
         }
         if (data.redirectUrl) {
@@ -1408,7 +1467,7 @@ export default class extends Controller {
             this.showResult('success');
         } else {
             // Server-side error starting the payment.
-            btn.disabled = false; btn.textContent = 'Betalen met iDEAL';
+            btn.disabled = false; this.renderPaymentSlide();
         }
     }
 
