@@ -161,7 +161,20 @@ class Proxy
         setcookie('pw_return_url', '', time() - 3600, '/'); // consume once
         if ($returnUrl !== '') {
             $sep = strpos($returnUrl, '?') !== false ? '&' : '?';
-            wp_safe_redirect($returnUrl . $sep . 'pw_ref=' . rawurlencode($reference) . '&pw_status=' . rawurlencode($status));
+            $extra = '';
+            // Restored voucher/gift-card credit (cents) when a slot-taken booking
+            // was cancelled — forwarded so the wizard can show what came back.
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- public Stripe-return landing; display-only flags.
+            $voucherRestored = isset($_GET['voucher_restored']) ? absint(wp_unslash($_GET['voucher_restored'])) : 0;
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- public Stripe-return landing; display-only flags.
+            $giftCardRestored = isset($_GET['giftcard_restored']) ? absint(wp_unslash($_GET['giftcard_restored'])) : 0;
+            if ($voucherRestored > 0) {
+                $extra .= '&pw_voucher_restored=' . $voucherRestored;
+            }
+            if ($giftCardRestored > 0) {
+                $extra .= '&pw_giftcard_restored=' . $giftCardRestored;
+            }
+            wp_safe_redirect($returnUrl . $sep . 'pw_ref=' . rawurlencode($reference) . '&pw_status=' . rawurlencode($status) . $extra);
             exit;
         }
     }

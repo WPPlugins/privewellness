@@ -204,6 +204,12 @@ export default class extends Controller {
                 body: body.toString(),
             });
             const data = await res.json();
+            if (data.canceled) {
+                // The slot was taken while this booking sat unpaid; it's cancelled.
+                this.message(data.message || 'Dit tijdslot is helaas niet meer beschikbaar. Je boeking is geannuleerd.');
+                this.load();
+                return;
+            }
             if (data.redirectUrl) {
                 window.location.href = data.redirectUrl;
                 return;

@@ -149,6 +149,8 @@ export default class extends Controller {
         const status = params.get('pw_status');
         if (ref) {
             this.state.reference = ref;
+            this.state.voucherRestored = parseInt(params.get('pw_voucher_restored') || '0', 10) || 0;
+            this.state.giftCardRestored = parseInt(params.get('pw_giftcard_restored') || '0', 10) || 0;
             this.showResult(status || 'pending');
             return;
         }
@@ -1431,6 +1433,15 @@ export default class extends Controller {
     }
 
     async pay(event) {
+        // Re-entrancy guard: this POST creates a Stripe PaymentIntent, so a
+        // second invocation would open a duplicate. Disabling event.currentTarget
+        // only covers the one button, but the payment step can show both the
+        // sticky mobile pay-bar and the slide's pay button (or a fast double
+        // tap), so guard on the controller instead. Cleared only on the error
+        // paths below — the success paths navigate away, so it must stay set.
+        if (this._paying) return;
+        this._paying = true;
+
         const btn = event.currentTarget;
         btn.disabled = true;
         btn.textContent = 'Bezig…';
@@ -1457,6 +1468,7 @@ export default class extends Controller {
             });
             data = await res.json();
         } catch (e) {
+            this._paying = false;
             btn.disabled = false; this.renderPaymentSlide();
             return;
         }
@@ -1466,7 +1478,8 @@ export default class extends Controller {
             // A card (or the demo) covered the full amount — already paid.
             this.showResult('success');
         } else {
-            // Server-side error starting the payment.
+            // Server-side error starting the payment — allow a genuine retry.
+            this._paying = false;
             btn.disabled = false; this.renderPaymentSlide();
         }
     }
@@ -1476,6 +1489,21 @@ export default class extends Controller {
     showResult(status) {
         const ok = status === 'success';
         const pending = status === 'pending';
+        const unavailable = status === 'unavailable';
+
+        // Slot-taken cancellation: tell the customer, and where any voucher /
+        // gift-card credit went back.
+        let restored = '';
+        if (unavailable) {
+            const parts = [];
+            if (this.state.voucherRestored > 0) {
+                parts.push(`Het gebruikte saldo van ${euro(this.state.voucherRestored)} is teruggezet op je voucher.`);
+            }
+            if (this.state.giftCardRestored > 0) {
+                parts.push(`Het gebruikte saldo van ${euro(this.state.giftCardRestored)} is teruggezet op je cadeaubon.`);
+            }
+            restored = parts.length ? `<p>${esc(parts.join(' '))}</p>` : '';
+        }
 
         // Booking summary (date / time / guests / total) — shown when we still
         // have the chosen booking in state (i.e. not after a page reload).
@@ -1498,12 +1526,15 @@ export default class extends Controller {
         this.resultTarget.innerHTML = `
             <div class="pw-wiz-result pw-wiz-result-${ok ? 'ok' : pending ? 'pending' : 'fail'}">
                 <div class="pw-wiz-result-icon">${ok ? '✓' : pending ? '…' : '✕'}</div>
-                <h3>${ok ? 'Bedankt voor je boeking!' : pending ? 'Betaling in behandeling' : 'Betaling niet gelukt'}</h3>
+                <h3>${ok ? 'Bedankt voor je boeking!' : pending ? 'Betaling in behandeling' : unavailable ? 'Tijdslot niet meer beschikbaar' : 'Betaling niet gelukt'}</h3>
                 <p>${ok
                     ? 'Je boeking is bevestigd. Je ontvangt een bevestiging per e-mail.'
                     : pending
                         ? 'Je betaling wordt verwerkt. Je ontvangt een bevestiging zodra deze rond is.'
-                        : 'Er is geen betaling ontvangen. Je kunt het opnieuw proberen.'}</p>
+                        : unavailable
+                            ? 'Dit tijdslot is helaas niet meer beschikbaar. Je boeking is geannuleerd; kies een ander tijdslot.'
+                            : 'Er is geen betaling ontvangen. Je kunt het opnieuw proberen.'}</p>
+                ${restored}
                 ${details}
                 ${this.state.reference ? `<p class="pw-wiz-result-ref">Boekingsreferentie: <strong>${esc(this.state.reference)}</strong></p>` : ''}
             </div>`;
