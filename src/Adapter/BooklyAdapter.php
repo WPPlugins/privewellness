@@ -57,6 +57,13 @@ class BooklyAdapter implements BookingAdapterInterface
         // back to the generic privewellness service when there's no match.
         $service_id = $this->resolveServiceId($data['arrangement'] ?? '');
 
+        // Size the service so the owner can edit the synced guest count: Bookly
+        // validates persons against the service's capacity_max, which defaults to
+        // 1. Raise it to the unit's max party size (never lower an owner's higher
+        // value).
+        $persons = max(1, (int) ($data['guests'] ?? 1));
+        $this->ensureServiceCapacity($service_id, max($persons, (int) ($data['unit_max_guests'] ?? 0)));
+
         $wpdb->insert("{$prefix}bookly_appointments", [
             'staff_id'      => $data['staff_id'],
             'service_id'    => $service_id,
@@ -72,7 +79,7 @@ class BooklyAdapter implements BookingAdapterInterface
             'appointment_id'    => $appointment_id,
             'status'            => 'approved',
             'created_from'      => 'privewellness.nl',
-            'number_of_persons' => max(1, (int) ($data['guests'] ?? 1)),
+            'number_of_persons' => $persons,
             'extras'            => $this->mapExtras($data['extras'] ?? []),
             'notes'             => $this->buildCustomerNote($data),
         ]);
@@ -167,6 +174,29 @@ class BooklyAdapter implements BookingAdapterInterface
      * The owner's matching Bookly service for an arrangement name, falling back to
      * the generic privewellness service (then any service) so service_id is valid.
      */
+    /**
+     * Grow the service's capacity_max to at least $minCapacity so a synced
+     * multi-guest booking can be edited by the owner (Bookly rejects saving an
+     * appointment whose persons exceed the service capacity). Never lowers an
+     * owner's existing higher capacity.
+     */
+    private function ensureServiceCapacity(int $serviceId, int $minCapacity): void
+    {
+        if ($serviceId <= 0 || $minCapacity <= 1) {
+            return;
+        }
+
+        global $wpdb;
+        $prefix = $wpdb->prefix;
+
+        $wpdb->query($wpdb->prepare(
+            "UPDATE {$prefix}bookly_services SET capacity_max = %d WHERE id = %d AND capacity_max < %d",
+            $minCapacity,
+            $serviceId,
+            $minCapacity
+        ));
+    }
+
     private function resolveServiceId(string $arrangement): int
     {
         global $wpdb;
