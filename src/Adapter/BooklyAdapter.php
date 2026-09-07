@@ -171,10 +171,6 @@ class BooklyAdapter implements BookingAdapterInterface
     }
 
     /**
-     * The owner's matching Bookly service for an arrangement name, falling back to
-     * the generic privewellness service (then any service) so service_id is valid.
-     */
-    /**
      * Grow the service's capacity_max to at least $minCapacity so a synced
      * multi-guest booking can be edited by the owner (Bookly rejects saving an
      * appointment whose persons exceed the service capacity). Never lowers an
@@ -197,6 +193,10 @@ class BooklyAdapter implements BookingAdapterInterface
         ));
     }
 
+    /**
+     * The owner's matching Bookly service for an arrangement name, falling back to
+     * the generic privewellness service (then any service) so service_id is valid.
+     */
     private function resolveServiceId(string $arrangement): int
     {
         global $wpdb;
