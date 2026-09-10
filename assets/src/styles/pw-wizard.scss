@@ -623,6 +623,10 @@ $green: #198754;
 }
 
 // Sticky total + pay bar at the bottom of the sheet.
+// `[hidden]` alone is overridden by the `display:flex` below (a class beats the
+// UA hidden rule), so hiding the bar in JS never took effect visually — e.g. on
+// the payment step it kept showing "Bezig…" next to the total. Make hidden win.
+.pw-wiz-mobar[hidden] { display: none; }
 .pw-wiz-mobar {
   position: sticky; bottom: 0; z-index: 40;
   display: flex; align-items: center; justify-content: space-between; gap: 1rem;
@@ -830,6 +834,10 @@ a.pw-bm-link {
 // independent of the owner's page layout. The `pw-wiz--modal` class is only
 // ever added on a narrow host (see _applyModalState), so this never affects the
 // desktop layout.
+// `display:flex` overrides the `[hidden]` attribute, so the JS `.hidden = true`
+// (used to keep this header off the inline calendar and off desktop) didn't take
+// visually. Make hidden win.
+.pw-wiz-modal-head[hidden] { display: none; }
 .pw-wiz-modal-head {
   position: sticky;
   top: 0;
@@ -839,6 +847,8 @@ a.pw-bm-link {
   justify-content: space-between;
   gap: 12px;
   padding: 14px 16px;
+  // Sit clear of a notch/status bar on iOS.
+  padding-top: max(14px, env(safe-area-inset-top));
   background: #fff;
   border-bottom: 1px solid $line;
 
@@ -864,6 +874,10 @@ a.pw-bm-link {
   max-width: none;
   width: auto;
   border-radius: 0;
+  // No top padding: the sticky header must sit flush against the viewport top,
+  // otherwise the widget's own padding leaves a gap above it where the page
+  // shows through while scrolling.
+  padding-top: 0;
   background: #fff;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: PriveWellness.nl
  * Description: Koppel je WordPress-site met PriveWellness.nl — synchroniseer je afspraken, verrijk je units met beschikbaarheid in de kalender, of laat je hele website draaien op ons complete thema.
- * Version: 1.12.0
+ * Version: 1.12.1
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author: PriveWellness.nl B.V.

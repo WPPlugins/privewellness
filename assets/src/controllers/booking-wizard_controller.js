@@ -355,14 +355,33 @@ export default class extends Controller {
                 this._modalTitle.textContent = this.hasUnitNameTarget ? this.unitNameTarget.textContent.trim() : '';
             }
         }
-        // Lock the host page scroll behind the overlay.
+        // Lock the host page behind the overlay. Use the position:fixed technique
+        // rather than `overflow:hidden`: on iOS, focusing an input inside a
+        // position:fixed overlay while the body is `overflow:hidden` makes Safari
+        // scroll the page to the top (the "tap name → jumps up" bug). Pinning the
+        // body with a preserved scroll offset keeps the viewport stable.
         if (open && !this._scrollLocked) {
             this._scrollLocked = true;
-            this._prevBodyOverflow = document.body.style.overflow;
-            document.body.style.overflow = 'hidden';
+            this._lockScrollY = window.scrollY || window.pageYOffset || 0;
+            const s = document.body.style;
+            this._prevBody = { position: s.position, top: s.top, left: s.left, right: s.right, width: s.width, overflow: s.overflow };
+            s.position = 'fixed';
+            s.top = `-${this._lockScrollY}px`;
+            s.left = '0';
+            s.right = '0';
+            s.width = '100%';
+            s.overflow = 'hidden';
         } else if (!open && this._scrollLocked) {
             this._scrollLocked = false;
-            document.body.style.overflow = this._prevBodyOverflow || '';
+            const s = document.body.style;
+            const p = this._prevBody || {};
+            s.position = p.position || '';
+            s.top = p.top || '';
+            s.left = p.left || '';
+            s.right = p.right || '';
+            s.width = p.width || '';
+            s.overflow = p.overflow || '';
+            window.scrollTo(0, this._lockScrollY || 0);
         }
     }
 
