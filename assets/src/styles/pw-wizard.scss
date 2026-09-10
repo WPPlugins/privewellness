@@ -823,3 +823,49 @@ a.pw-bm-link {
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--pw-accent) 25%, transparent);
   }
 }
+
+// === Mobile full-screen modal =========================================
+// On mobile the widget expands to a full-screen overlay once the customer
+// leaves the inline calendar (picks a date), so the booking flow is roomy and
+// independent of the owner's page layout. The `pw-wiz--modal` class is only
+// ever added on a narrow host (see _applyModalState), so this never affects the
+// desktop layout.
+.pw-wiz-modal-head {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  background: #fff;
+  border-bottom: 1px solid $line;
+
+  .pw-wiz-modal-title { font-weight: 700; color: $text; }
+  .pw-wiz-modal-close {
+    flex: none;
+    border: 0;
+    background: transparent;
+    color: $muted;
+    font-size: 20px;
+    line-height: 1;
+    padding: 8px;
+    margin: -8px -8px -8px 0;
+    cursor: pointer;
+  }
+}
+
+.pw-wiz.pw-wiz--modal {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000; // above owner-site sticky headers / overlays
+  margin: 0;
+  max-width: none;
+  width: auto;
+  border-radius: 0;
+  background: #fff;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}

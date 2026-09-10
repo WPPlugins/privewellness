@@ -117,6 +117,26 @@ export default class extends Controller {
             this._mobileBar.hidden = true;
             this.element.appendChild(this._mobileBar);
 
+            // Mobile modal header. On mobile the whole widget expands to a
+            // full-screen overlay once the customer picks a date (see
+            // _applyModalState), so the booking form is roomy and independent of
+            // the owner's page layout. This sticky header carries the unit name
+            // and a ✕ that returns to the inline calendar. Hidden on desktop.
+            this._modalHead = document.createElement('div');
+            this._modalHead.className = 'pw-wiz-modal-head';
+            this._modalHead.hidden = true;
+            this._modalTitle = document.createElement('span');
+            this._modalTitle.className = 'pw-wiz-modal-title';
+            const closeBtn = document.createElement('button');
+            closeBtn.type = 'button';
+            closeBtn.className = 'pw-wiz-modal-close';
+            closeBtn.setAttribute('aria-label', 'Sluiten');
+            closeBtn.textContent = '✕';
+            closeBtn.addEventListener('click', () => this.closeModal());
+            this._modalHead.appendChild(this._modalTitle);
+            this._modalHead.appendChild(closeBtn);
+            this.element.insertBefore(this._modalHead, this.element.firstChild);
+
             // Re-render on a breakpoint cross (offcanvas opens, window resizes).
             this._lastMobile = this._mobile();
             this._ro = new ResizeObserver(() => {
@@ -309,11 +329,57 @@ export default class extends Controller {
         return w === 0 ? true : w < MOBILE_MAX;
     }
 
+    // Mobile only: once the customer leaves the inline calendar (picks a date),
+    // the widget becomes a full-screen overlay so the booking flow is roomy and
+    // independent of the owner's page. Changing the date shows the calendar inside
+    // the overlay; the ✕ returns to the inline calendar. Desktop never opens it.
+    _modalOpen() {
+        if (!this._mobile()) return false;
+        // Only a genuinely small *viewport* gets the full-screen overlay — a
+        // narrow embed on a real desktop stays inline (single-column), unchanged.
+        if (typeof window !== 'undefined' && window.innerWidth > MOBILE_MAX) return false;
+        if (this.step === 'units') return false;
+        // step==='date' only happens at the start or after a close (a real pick
+        // immediately advances to 'slot'); editing the date keeps a flow step +
+        // _mobileEditDate, so the calendar still shows inside the open overlay.
+        if (this.step === 'date' && !this._mobileEditDate) return false;
+        return true;
+    }
+
+    _applyModalState() {
+        const open = this._modalOpen();
+        this.element.classList.toggle('pw-wiz--modal', open);
+        if (this._modalHead) {
+            this._modalHead.hidden = !open;
+            if (open && this._modalTitle) {
+                this._modalTitle.textContent = this.hasUnitNameTarget ? this.unitNameTarget.textContent.trim() : '';
+            }
+        }
+        // Lock the host page scroll behind the overlay.
+        if (open && !this._scrollLocked) {
+            this._scrollLocked = true;
+            this._prevBodyOverflow = document.body.style.overflow;
+            document.body.style.overflow = 'hidden';
+        } else if (!open && this._scrollLocked) {
+            this._scrollLocked = false;
+            document.body.style.overflow = this._prevBodyOverflow || '';
+        }
+    }
+
+    closeModal() {
+        this._mobileEditDate = false;
+        this.step = 'date';
+        this.history = [];
+        this.showOnly('date');
+        this.renderChrome();
+    }
+
     showOnly(step) {
         // Fixed height during the booking flow so screens don't jump; the unit
         // picker keeps its natural height (it's the entry screen).
         this.element.classList.toggle('is-flow', step !== 'units');
         this.element.classList.toggle('pw-is-mobile', this._mobile());
+        this._applyModalState();
 
         if (this._mobile()) { this.showOnlyMobile(step); return; }
 

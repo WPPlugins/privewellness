@@ -4,7 +4,7 @@ Tags: booking, wellness, appointments, calendar, availability
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.11.3
+Stable tag: 1.12.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -94,6 +94,9 @@ Deactivating keeps your settings. Permanently deleting the plugin automatically 
 2. The booking-calendar widget on a page: pick a date in the availability calendar, with live prices and discounts.
 
 == Changelog ==
+
+= 1.12.0 =
+* Boekingswidget op mobiel: na het kiezen van een datum opent het boekingsformulier schermvullend, onafhankelijk van de opmaak van je site. De datum wijzigen kan direct in dat scherm. Op desktop verandert er niets.
 
 = 1.11.3 =
 * Boekingswidget op mobiel: de widget blijft in beeld bij het wisselen van stap en de betaalstap toont nog maar één duidelijke betaalknop.
