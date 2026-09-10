@@ -137,6 +137,20 @@ export default class extends Controller {
             this._modalHead.appendChild(closeBtn);
             this.element.insertBefore(this._modalHead, this.element.firstChild);
 
+            // iOS-only fix: focusing an input inside the position:fixed overlay
+            // makes Safari reset the scroll to the top ("tap name → jumps up";
+            // Android is fine). After the keyboard has animated in, scroll the
+            // focused field back into view so it stays put.
+            this.element.addEventListener('focusin', (e) => {
+                if (!this._modalOpen()) return;
+                const t = e.target;
+                if (!t || !/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+                clearTimeout(this._focusScrollT);
+                this._focusScrollT = setTimeout(() => {
+                    try { t.scrollIntoView({ block: 'center' }); } catch (_) { /* ignore */ }
+                }, 350);
+            });
+
             // Re-render on a breakpoint cross (offcanvas opens, window resizes).
             this._lastMobile = this._mobile();
             this._ro = new ResizeObserver(() => {
