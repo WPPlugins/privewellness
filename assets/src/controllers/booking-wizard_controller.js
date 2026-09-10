@@ -585,6 +585,19 @@ export default class extends Controller {
         this.createBooking(event);
     }
 
+    // Keep the widget in view when the step changes. On a long host page (e.g. an
+    // owner's Elementor site) a step change would otherwise leave the viewport
+    // scrolled elsewhere — especially on iOS — so the customer loses the wizard.
+    // The controller lives inside the widget's shadow root; scroll its light-DOM
+    // host.
+    scrollWidgetIntoView() {
+        if (!this._mobile()) return;
+        const host = this.element.getRootNode()?.host;
+        if (host && typeof host.scrollIntoView === 'function') {
+            host.scrollIntoView({ block: 'start' });
+        }
+    }
+
     goStep(step, pushHistory = true) {
         if (pushHistory && this.step && this.step !== step) {
             this.history.push(this.step);
@@ -594,6 +607,7 @@ export default class extends Controller {
         this._stepAnim = true;
         this.showOnly(step);
         this.renderChrome();
+        this.scrollWidgetIntoView();
     }
 
     back() {
@@ -604,6 +618,7 @@ export default class extends Controller {
             this._stepAnim = true;
             this.showOnly(prev);
             this.renderChrome();
+            this.scrollWidgetIntoView();
         }
     }
 
@@ -622,11 +637,21 @@ export default class extends Controller {
         this._stepAnim = true;
         this.showOnly(key);
         this.renderChrome();
+        this.scrollWidgetIntoView();
     }
 
     renderChrome() {
         // Mobile has no step rail / nav buttons — just the sticky total/pay bar.
-        if (this._mobile()) { this.renderMobileBar(); return; }
+        // Hide it on the payment + result steps: the payment slide renders the
+        // real "Betaal met iDEAL" button, so the bar would otherwise show a
+        // second, wrongly-wired pay button (stuck on "Bezig…" after booking
+        // creation) right under it.
+        if (this._mobile()) {
+            const hideBar = this.step === 'payment' || this.step === 'result';
+            if (this._mobileBar) this._mobileBar.hidden = hideBar;
+            this.renderMobileBar();
+            return;
+        }
         // step indicator — dots interleaved with connectors. On a real step
         // change (this._stepAnim) the newly-active dot pops and the connector
         // that was just crossed fills; other renders (guest +/-) stay static.
