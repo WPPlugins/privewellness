@@ -583,6 +583,27 @@ $green: #198754;
   background: #fff;
   padding: 1.1rem 1rem 0;
 
+  // Inline on the owner's page the widget sits inside the page's own column /
+  // section padding, which squeezes the calendar on narrow phones. Break out of
+  // that padding to the viewport width (self-adjusting via calc), then keep a
+  // small side padding of our own. The full-screen modal is unaffected.
+  &:not(.pw-wiz--modal) {
+    // Break out of the owner's column padding, but leave a small side margin so
+    // the white card doesn't touch the screen edges and its rounded corners read
+    // as a card (matching desktop). Still much wider than the boxed-in default.
+    margin-left: calc(50% - 50vw + 0.75rem);
+    margin-right: calc(50% - 50vw + 0.75rem);
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+    // The base mobile rule zeroes padding-bottom so the sticky pay bar can bleed
+    // to the sheet edge in the modal; inline there's no bar, so give the footer
+    // ("Powered by …") room instead of letting it touch the card's bottom edge.
+    padding-bottom: 1rem;
+    // Desktop's card is rounded; the base mobile rule squares it off — restore a
+    // radius now that the card has a margin to sit in.
+    border-radius: 1rem;
+  }
+
   .pw-wiz-head,
   .pw-wiz-nav { display: none; }
   // No fixed 35rem height on mobile, or the (empty) slides container leaves a gap
@@ -871,7 +892,11 @@ a.pw-bm-link {
 // non-fixed scroller avoids the iOS "focus an input → jump to top" bug.
 .pw-wiz.pw-wiz--modal {
   position: static;
-  height: 100%;
+  // Definite viewport height so the widget actually fills the fixed host and its
+  // own overflow scrolls (height:100% doesn't resolve reliably inside it). dvh
+  // tracks the visible area as the iOS keyboard/toolbars change.
+  height: 100vh;
+  height: 100dvh;
   margin: 0;
   max-width: none;
   width: auto;
@@ -883,4 +908,7 @@ a.pw-bm-link {
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
+
+  // Breathing room between the sticky header and the unit title + thumbnail.
+  .pw-wiz-unitname { margin-top: 1rem; }
 }

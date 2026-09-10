@@ -4,7 +4,7 @@ Tags: booking, wellness, appointments, calendar, availability
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.12.3
+Stable tag: 1.12.11
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -94,6 +94,30 @@ Deactivating keeps your settings. Permanently deleting the plugin automatically 
 2. The booking-calendar widget on a page: pick a date in the availability calendar, with live prices and discounts.
 
 == Changelog ==
+
+= 1.12.11 =
+* Boekingswidget op mobiel: witte kaart heeft nu ronde hoeken en wat ruimte onderaan.
+
+= 1.12.10 =
+* Boekingswidget op mobiel: wat meer ruimte onder de "Powered by"-tekst op de pagina.
+
+= 1.12.9 =
+* Boekingswidget op mobiel: de "Betaal nu"-knop is pas actief als datum, tijdslot en alle contactgegevens zijn ingevuld.
+
+= 1.12.8 =
+* Boekingswidget op mobiel: de kalender gebruikt nu de volle breedte op de pagina in plaats van smal ingeklemd te staan.
+
+= 1.12.7 =
+* Boekingswidget op mobiel: op de pagina zelf is de "Betaal nu"-balk verborgen (die staat al in het schermvullende scherm) en heeft de kalender iets minder zijmarge.
+
+= 1.12.6 =
+* Boekingswidget op mobiel: na het kiezen van een tijdslot springt het invoerveld niet meer weg bij de eerste tik.
+
+= 1.12.5 =
+* Boekingswidget op iPhone: het invoerveld springt niet meer weg bij de eerste tik.
+
+= 1.12.4 =
+* Boekingswidget op mobiel: schermvullend scherm scrollt weer, en sluiten brengt je terug naar de kalender.
 
 = 1.12.3 =
 * Boekingswidget op iPhone: het invoerscherm springt niet meer naar boven bij het invullen van je gegevens.

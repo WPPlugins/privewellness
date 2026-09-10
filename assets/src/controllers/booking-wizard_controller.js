@@ -385,6 +385,10 @@ export default class extends Controller {
         this._mobileEditDate = false;
         this.step = 'date';
         this.history = [];
+        // Return to the inline calendar, not the half-filled form: the mobile
+        // layout keys the shown slide off state.dateIso, so clear the selection.
+        this.state.dateIso = null;
+        this.state.slot = null;
         this.showOnly('date');
         this.renderChrome();
     }
@@ -445,6 +449,9 @@ export default class extends Controller {
         this._mobileEl.querySelectorAll('input[data-field]').forEach((inp) => {
             inp.addEventListener('input', () => {
                 this.state.customer[inp.dataset.field] = inp.value;
+                // Re-evaluate the pay button's enabled state as fields fill in.
+                // Only the bar is re-rendered, so the input keeps focus.
+                this.renderMobileBar();
             });
         });
         this.renderMobileBar();
@@ -598,32 +605,57 @@ export default class extends Controller {
         </div>`;
     }
 
+    // Every required field must be filled before "Betaal nu" enables: a date, a
+    // timeslot, and valid contact details (same checks as createBooking).
+    _bookingReady() {
+        const c = this.state.customer || {};
+        return !!this.state.dateIso
+            && !!this.state.slot
+            && (c.firstName || '').trim().length >= 2
+            && (c.lastName || '').trim().length >= 2
+            && (c.emailAddress || '').includes('@')
+            && (c.phoneNumber || '').trim().length >= 4;
+    }
+
     renderMobileBar() {
         if (!this._mobileBar || this._mobileBar.hidden) return;
         const label = this._redirectMode() ? 'Naar betaling' : 'Betaal nu';
-        const ready = !!this.state.slot;
+        const ready = this._bookingReady();
         this._mobileBar.innerHTML = `<div class="pw-wiz-mobar-total"><span>Totaal</span><strong>${euro(this.totalCents())}</strong></div>
             <button type="button" class="pw-wiz-mobar-pay" data-action="booking-wizard#mobilePay"${ready ? '' : ' disabled'}>${label}</button>`;
     }
 
     editDate() {
         this._mobileEditDate = true;
-        this._openDd = null;
+        this._closeDd();
         this.showOnly('date');
+    }
+
+    // Close any open mobile dropdown AND detach its document outside-click
+    // listener. Leaving the listener attached (as the pick handlers used to)
+    // meant the NEXT tap anywhere — e.g. on the first-name input — fired it and
+    // re-rendered the form mid-tap, which on iOS scrolled the modal to the top
+    // ("first tap after using a dropdown jumps, second works").
+    _closeDd() {
+        this._openDd = null;
+        if (this._ddOutside) {
+            document.removeEventListener('click', this._ddOutside);
+            this._ddOutside = null;
+        }
     }
 
     mobileDdToggle(event) {
         event.stopPropagation();
         const id = event.currentTarget.dataset.ddId;
-        this._openDd = this._openDd === id ? null : id;
+        const willOpen = this._openDd !== id;
+        this._closeDd(); // detach any previously-registered outside listener
+        this._openDd = willOpen ? id : null;
         this.renderMobile();
         if (this._openDd) {
             this._ddOutside = (e) => {
                 const path = e.composedPath ? e.composedPath() : [];
                 if (!path.some((el) => el.classList && el.classList.contains('pw-wiz-dd'))) {
-                    this._openDd = null;
-                    document.removeEventListener('click', this._ddOutside);
-                    this._ddOutside = null;
+                    this._closeDd();
                     this.renderMobile();
                 }
             };
@@ -635,21 +667,21 @@ export default class extends Controller {
         const el = event.currentTarget;
         this.state.slot = { id: el.dataset.slotId, label: el.dataset.label, priceCents: parseInt(el.dataset.slotPrice, 10), originalPriceCents: el.dataset.orig ? parseInt(el.dataset.orig, 10) : null };
         this.state.duration = null; // a voordeeltijd/fixed pick clears any duration
-        this._openDd = null;
+        this._closeDd();
         this.renderMobile();
     }
 
     mobilePickDuration(event) {
         this.state.duration = parseInt(event.currentTarget.dataset.minutes, 10);
         this.state.slot = null;
-        this._openDd = null;
+        this._closeDd();
         this.renderMobile();
     }
 
     mobilePickCheckin(event) {
         const el = event.currentTarget;
         this.state.slot = { id: el.dataset.slotId, label: el.dataset.label, priceCents: parseInt(el.dataset.slotPrice, 10), originalPriceCents: el.dataset.orig ? parseInt(el.dataset.orig, 10) : null, flexSlotId: el.dataset.flexSlotId, checkInTime: el.dataset.checkInTime };
-        this._openDd = null;
+        this._closeDd();
         this.renderMobile();
     }
 
@@ -657,7 +689,7 @@ export default class extends Controller {
         const el = event.currentTarget;
         const val = parseInt(el.dataset.val, 10);
         if (el.dataset.guest === 'adult') this.state.extraGuests = val; else this.state.extraChildren = val;
-        this._openDd = null;
+        this._closeDd();
         this.renderMobile();
     }
 
@@ -723,13 +755,10 @@ export default class extends Controller {
 
     renderChrome() {
         // Mobile has no step rail / nav buttons — just the sticky total/pay bar.
-        // Hide it on the payment + result steps: the payment slide renders the
-        // real "Betaal met iDEAL" button, so the bar would otherwise show a
-        // second, wrongly-wired pay button (stuck on "Bezig…" after booking
-        // creation) right under it.
+        // Its visibility is owned by showOnlyMobile (shown only for the stacked
+        // form steps inside the modal — never on the inline calendar, the unit
+        // picker, or the payment/result slides). Just (re)render its contents.
         if (this._mobile()) {
-            const hideBar = this.step === 'payment' || this.step === 'result';
-            if (this._mobileBar) this._mobileBar.hidden = hideBar;
             this.renderMobileBar();
             return;
         }
@@ -1032,7 +1061,7 @@ export default class extends Controller {
     mobilePickDurationFilter(event) {
         const v = event.currentTarget.dataset.dur;
         this.state.durationFilter = v ? parseInt(v, 10) : null;
-        this._openDd = null;
+        this._closeDd();
         this.renderMobile();
     }
 
