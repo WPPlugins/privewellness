@@ -137,20 +137,6 @@ export default class extends Controller {
             this._modalHead.appendChild(closeBtn);
             this.element.insertBefore(this._modalHead, this.element.firstChild);
 
-            // iOS-only fix: focusing an input inside the position:fixed overlay
-            // makes Safari reset the scroll to the top ("tap name → jumps up";
-            // Android is fine). After the keyboard has animated in, scroll the
-            // focused field back into view so it stays put.
-            this.element.addEventListener('focusin', (e) => {
-                if (!this._modalOpen()) return;
-                const t = e.target;
-                if (!t || !/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
-                clearTimeout(this._focusScrollT);
-                this._focusScrollT = setTimeout(() => {
-                    try { t.scrollIntoView({ block: 'center' }); } catch (_) { /* ignore */ }
-                }, 350);
-            });
-
             // Re-render on a breakpoint cross (offcanvas opens, window resizes).
             this._lastMobile = this._mobile();
             this._ro = new ResizeObserver(() => {
@@ -363,39 +349,35 @@ export default class extends Controller {
     _applyModalState() {
         const open = this._modalOpen();
         this.element.classList.toggle('pw-wiz--modal', open);
+
+        // Elevate the shadow HOST to a fixed full-screen backdrop, and let the
+        // widget itself (.pw-wiz) be a NORMAL, non-fixed scroller inside it. iOS
+        // resets a position:fixed *scroll container* to the top when an input is
+        // focused ("tap name → jumps up"); a normal scroller doesn't, and the
+        // fixed host still covers the page + locks background scroll.
+        const root = this.element.getRootNode();
+        const host = root && root.host ? root.host : null;
+        if (host) {
+            if (open && !this._hostElevated) {
+                this._hostElevated = true;
+                this._prevHostStyle = host.getAttribute('style');
+                Object.assign(host.style, {
+                    position: 'fixed', top: '0', left: '0', right: '0', bottom: '0',
+                    zIndex: '2147483000', background: '#fff', overflow: 'hidden',
+                    margin: '0', maxWidth: 'none', width: 'auto',
+                });
+            } else if (!open && this._hostElevated) {
+                this._hostElevated = false;
+                if (this._prevHostStyle == null) host.removeAttribute('style');
+                else host.setAttribute('style', this._prevHostStyle);
+            }
+        }
+
         if (this._modalHead) {
             this._modalHead.hidden = !open;
             if (open && this._modalTitle) {
                 this._modalTitle.textContent = this.hasUnitNameTarget ? this.unitNameTarget.textContent.trim() : '';
             }
-        }
-        // Lock the host page behind the overlay. Use the position:fixed technique
-        // rather than `overflow:hidden`: on iOS, focusing an input inside a
-        // position:fixed overlay while the body is `overflow:hidden` makes Safari
-        // scroll the page to the top (the "tap name → jumps up" bug). Pinning the
-        // body with a preserved scroll offset keeps the viewport stable.
-        if (open && !this._scrollLocked) {
-            this._scrollLocked = true;
-            this._lockScrollY = window.scrollY || window.pageYOffset || 0;
-            const s = document.body.style;
-            this._prevBody = { position: s.position, top: s.top, left: s.left, right: s.right, width: s.width, overflow: s.overflow };
-            s.position = 'fixed';
-            s.top = `-${this._lockScrollY}px`;
-            s.left = '0';
-            s.right = '0';
-            s.width = '100%';
-            s.overflow = 'hidden';
-        } else if (!open && this._scrollLocked) {
-            this._scrollLocked = false;
-            const s = document.body.style;
-            const p = this._prevBody || {};
-            s.position = p.position || '';
-            s.top = p.top || '';
-            s.left = p.left || '';
-            s.right = p.right || '';
-            s.width = p.width || '';
-            s.overflow = p.overflow || '';
-            window.scrollTo(0, this._lockScrollY || 0);
         }
     }
 

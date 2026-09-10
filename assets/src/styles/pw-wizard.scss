@@ -866,17 +866,18 @@ a.pw-bm-link {
   }
 }
 
+// The shadow host is elevated to a fixed full-screen backdrop in JS
+// (_applyModalState); the widget itself is a NORMAL scroller filling it — a
+// non-fixed scroller avoids the iOS "focus an input → jump to top" bug.
 .pw-wiz.pw-wiz--modal {
-  position: fixed;
-  inset: 0;
-  z-index: 2147483000; // above owner-site sticky headers / overlays
+  position: static;
+  height: 100%;
   margin: 0;
   max-width: none;
   width: auto;
   border-radius: 0;
-  // No top padding: the sticky header must sit flush against the viewport top,
-  // otherwise the widget's own padding leaves a gap above it where the page
-  // shows through while scrolling.
+  // No top padding: the sticky header sits flush against the viewport top,
+  // otherwise the widget's own padding leaves a gap above it while scrolling.
   padding-top: 0;
   background: #fff;
   overflow-y: auto;
