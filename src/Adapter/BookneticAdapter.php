@@ -184,6 +184,20 @@ class BookneticAdapter implements BookingAdapterInterface
             $label = $status === 'paid' ? 'volledig betaald' : ($status === 'partial_payment' ? 'aanbetaling' : 'nog niet betaald');
             $lines[] = "Totaal: € {$total} — Betaald: € {$paid} ({$label})";
         }
+
+        // Owner-authored notes from PriveWellness, so they surface in Booknetic too.
+        $ownerNotes = array_values(array_filter(array_map(
+            static fn ($n): string => trim((string) $n),
+            (array) ($data['owner_notes'] ?? [])
+        )));
+        if ($ownerNotes) {
+            $lines[] = '';
+            $lines[] = 'Notities (toevoegen/wijzigen op privewellness.nl — zie boekingslink hieronder):';
+            foreach ($ownerNotes as $note) {
+                $lines[] = '• ' . $note;
+            }
+        }
+
         if (!empty($data['booking_detail_url'])) {
             $lines[] = 'Beheer op privewellness.nl: ' . $data['booking_detail_url'];
         }
@@ -215,11 +229,12 @@ class BookneticAdapter implements BookingAdapterInterface
                 "SELECT a.id,
                         FROM_UNIXTIME(a.starts_at, '%%Y-%%m-%%d %%H:%%i:%%s') AS start_date,
                         FROM_UNIXTIME(a.ends_at, '%%Y-%%m-%%d %%H:%%i:%%s') AS end_date,
-                        a.paid_amount AS full_price,
-                        CONCAT(c.first_name, ' ', c.last_name) AS customer_name
+                        COALESCE(a.paid_amount, 0) AS full_price,
+                        COALESCE(CONCAT(c.first_name, ' ', c.last_name), '') AS customer_name
                  FROM {$prefix}bkntc_appointments a
                  LEFT JOIN {$prefix}bkntc_customers c ON a.customer_id = c.id
-                 WHERE a.staff_id = %d AND a.status = 'approved' AND a.starts_at >= %d
+                 WHERE a.staff_id = %d AND a.starts_at >= %d
+                   AND a.status NOT IN ('cancelled', 'rejected')
                  ORDER BY a.starts_at",
                 $staff->staff_id,
                 $fromTimestamp

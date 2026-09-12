@@ -326,6 +326,19 @@ class BooklyAdapter implements BookingAdapterInterface
         $label = $status === 'paid' ? 'volledig betaald' : ($status === 'partial_payment' ? 'aanbetaling' : 'nog niet betaald');
         $lines[] = sprintf('Totaal: € %s — Betaald: € %s (%s)', number_format($total, 2, ',', '.'), number_format($paid, 2, ',', '.'), $label);
 
+        // Owner-authored notes from PriveWellness, so they surface in Bookly too.
+        $ownerNotes = array_values(array_filter(array_map(
+            static fn ($n): string => trim((string) $n),
+            (array) ($data['owner_notes'] ?? [])
+        )));
+        if ($ownerNotes) {
+            $lines[] = '';
+            $lines[] = 'Notities (toevoegen/wijzigen op privewellness.nl — zie boekingslink hieronder):';
+            foreach ($ownerNotes as $note) {
+                $lines[] = '• ' . $note;
+            }
+        }
+
         if (!empty($data['booking_detail_url'])) {
             $lines[] = 'Beheer op privewellness.nl: ' . $data['booking_detail_url'];
         }
@@ -379,13 +392,24 @@ class BooklyAdapter implements BookingAdapterInterface
         foreach ($staffMembers as $staff) {
             $image = $this->resolveStaffImage($staff->attachment_id);
 
+            // For BLOCKING we care about occupancy, not who booked it: return every
+            // appointment on this staff's calendar that isn't cancelled/rejected,
+            // INCLUDING manual blocks with no customer (owner-created holds for
+            // bookings taken elsewhere, e.g. privesauna.nl — these have no
+            // customer_appointments row, so the old `ca.status = 'approved'` filter
+            // silently dropped them and left the slot bookable on our side).
+            // GROUP BY collapses the extra rows a multi-customer appointment yields.
             $appointments = $wpdb->get_results($wpdb->prepare(
-                "SELECT a.id, a.start_date, a.end_date, p.total AS full_price, c.full_name AS customer_name
+                "SELECT a.id, a.start_date, a.end_date,
+                        COALESCE(MAX(p.total), 0) AS full_price,
+                        COALESCE(MAX(c.full_name), '') AS customer_name
                  FROM {$prefix}bookly_appointments a
                  LEFT JOIN {$prefix}bookly_customer_appointments ca ON a.id = ca.appointment_id
                  LEFT JOIN {$prefix}bookly_customers c ON ca.customer_id = c.id
                  LEFT JOIN {$prefix}bookly_payments p ON ca.payment_id = p.id
-                 WHERE a.staff_id = %d AND ca.status = 'approved' AND a.start_date >= NOW() AND a.start_date >= %s
+                 WHERE a.staff_id = %d AND a.start_date >= NOW() AND a.start_date >= %s
+                   AND (ca.status IS NULL OR ca.status NOT IN ('cancelled', 'rejected'))
+                 GROUP BY a.id, a.start_date, a.end_date
                  ORDER BY a.start_date",
                 $staff->staff_id,
                 $fromBound

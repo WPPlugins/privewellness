@@ -241,7 +241,20 @@ class Booking
             }
         }
 
+        // Owner-authored notes from PriveWellness: a plain list of strings the
+        // adapter appends to the appointment note.
+        $ownerNotes = [];
+        if (isset($params['owner_notes']) && is_array($params['owner_notes'])) {
+            foreach ($params['owner_notes'] as $note) {
+                $note = sanitize_textarea_field((string) $note);
+                if ($note !== '') {
+                    $ownerNotes[] = $note;
+                }
+            }
+        }
+
         $data = [
+            'owner_notes'        => $ownerNotes,
             'start_date'         => sanitize_text_field($params['start_date'] ?? ''),
             'end_date'           => sanitize_text_field($params['end_date'] ?? ''),
             'customer_email'     => sanitize_email($params['customer_email'] ?? ''),

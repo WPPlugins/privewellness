@@ -4,7 +4,7 @@ Tags: booking, wellness, appointments, calendar, availability
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.12.11
+Stable tag: 1.14.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -94,6 +94,15 @@ Deactivating keeps your settings. Permanently deleting the plugin automatically 
 2. The booking-calendar widget on a page: pick a date in the availability calendar, with live prices and discounts.
 
 == Changelog ==
+
+= 1.14.1 =
+* Fix: handmatige blokkades zonder klant/betaling leverden een lege waarde op waardoor de synchronisatie voor die site faalde; nu correct afgehandeld.
+
+= 1.14.0 =
+* Sync: bezette Bookly/Booknetic-slots worden nu allemaal geblokkeerd op PriveWellness, ook handmatige blokkades zonder klant (voorheen synchroniseerden alleen 'goedgekeurde' klantboekingen, waardoor door de eigenaar geplaatste blokkades het tijdslot openlieten en dubbele boekingen mogelijk maakten).
+
+= 1.13.0 =
+* Notities die de eigenaar op PriveWellness bij een boeking plaatst, verschijnen nu ook in Bookly.
 
 = 1.12.11 =
 * Boekingswidget op mobiel: witte kaart heeft nu ronde hoeken en wat ruimte onderaan.
