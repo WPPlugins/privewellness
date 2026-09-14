@@ -253,6 +253,13 @@ class Proxy
             'permission_callback' => '__return_true',
         ]);
 
+        // Reschedule a booking from the manage view (move to another available slot).
+        register_rest_route($ns, '/widget/booking/(?P<reference>[A-Za-z0-9]+)/reschedule', [
+            'methods'             => 'POST',
+            'callback'            => [$this, 'widget_booking_reschedule'],
+            'permission_callback' => '__return_true',
+        ]);
+
         // On-site review: GET loads the review by token, POST submits the ratings.
         register_rest_route($ns, '/widget/review/(?P<token>[a-f0-9]{40})', [
             'methods'             => ['GET', 'POST'],
@@ -287,6 +294,13 @@ class Proxy
     {
         return $this->json_passthrough(
             $this->remote_post('/api/widget/booking/' . rawurlencode(sanitize_text_field($request['reference'])) . '/cancel', $request)
+        );
+    }
+
+    public function widget_booking_reschedule(WP_REST_Request $request): WP_REST_Response
+    {
+        return $this->json_passthrough(
+            $this->remote_post('/api/widget/booking/' . rawurlencode(sanitize_text_field($request['reference'])) . '/reschedule', $request)
         );
     }
 

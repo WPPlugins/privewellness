@@ -118,6 +118,9 @@ export default class extends Controller {
         if (b.payable && b.toPayCents > 0) {
             actions.push(`<button type="button" class="pw-wiz-pay" data-action="booking-manage#pay">Betaal restbedrag (${euro(b.toPayCents + feeCents)})</button>`);
         }
+        if (b.reschedulable) {
+            actions.push('<button type="button" class="pw-bm-reschedule-btn" data-action="booking-manage#openReschedule">Verzet je boeking</button>');
+        }
         if (b.cancellable) {
             actions.push('<button type="button" class="pw-bm-cancel" data-action="booking-manage#cancel">Annuleer boeking</button>');
         }
@@ -282,6 +285,152 @@ export default class extends Controller {
 
     modalMessage(text) {
         const el = this._modal && this._modal.querySelector('.pw-bm-modal-msg');
+        if (el) { el.textContent = text; el.hidden = false; }
+    }
+
+    // ---- Self-service reschedule ------------------------------------------
+
+    // Open the reschedule modal: the same month calendar as the booking wizard,
+    // then a slot list for the picked day, then a fee/price-difference summary
+    // that the customer pays to confirm.
+    openReschedule() {
+        const b = this.booking;
+        const modal = document.createElement('div');
+        modal.className = 'pw-bm-modal';
+        modal.innerHTML = `
+            <div class="pw-bm-modal-box pw-bm-rs" role="dialog" aria-modal="true">
+                <h3 class="pw-bm-modal-title">Verzet je boeking</h3>
+                <p class="pw-bm-modal-intro">Kies een nieuwe datum en tijd. Een eventueel prijsverschil en ${euro(b.rescheduleFeeCents || 0)} herboekingskosten betaal je om de wijziging te bevestigen.</p>
+                <div class="pw-bm-rs-cal" data-controller="unit-calendar"
+                     data-unit-calendar-unit-uuid-value="${esc(b.unitUuid)}"
+                     data-unit-calendar-base-url-value="${esc(this.baseUrlValue)}">
+                    <div data-unit-calendar-target="calendar"></div>
+                </div>
+                <div class="pw-bm-rs-slots" hidden></div>
+                <div class="pw-bm-rs-confirm" hidden></div>
+                <p class="pw-bm-modal-msg" hidden></p>
+                <div class="pw-bm-modal-actions">
+                    <button type="button" class="pw-bm-modal-close" data-action="booking-manage#closeReschedule">Sluiten</button>
+                </div>
+            </div>`;
+        if (this.hasAccentValue && this.accentValue) {
+            modal.style.setProperty('--pw-accent', this.accentValue);
+            modal.style.setProperty('--pw-accent-soft', `color-mix(in srgb, ${this.accentValue} 10%, #fff)`);
+        }
+        modal.addEventListener('click', (e) => { if (e.target === modal) this.closeReschedule(); });
+        this._onRsDate = (e) => this._loadRescheduleSlots(e.detail.iso);
+        modal.addEventListener('unit-calendar:dateSelected', this._onRsDate);
+        this._rsModal = modal;
+        this._rsSelection = null;
+        this.element.appendChild(modal);
+    }
+
+    closeReschedule() {
+        if (!this._rsModal) return;
+        if (this._onRsDate) this._rsModal.removeEventListener('unit-calendar:dateSelected', this._onRsDate);
+        this._rsModal.remove();
+        this._rsModal = null;
+    }
+
+    async _loadRescheduleSlots(dateIso) {
+        this._rsDate = dateIso;
+        const box = this._rsModal.querySelector('.pw-bm-rs-slots');
+        this._rsModal.querySelector('.pw-bm-rs-confirm').hidden = true;
+        box.hidden = false;
+        box.innerHTML = '<div class="pw-wiz-loading"><span class="pw-spinner"></span></div>';
+        try {
+            const res = await fetch(`${this.baseUrlValue}widget/timeslots/${encodeURIComponent(this.booking.unitUuid)}/${encodeURIComponent(dateIso)}`, {
+                headers: { Accept: 'application/json' },
+            });
+            this._renderRescheduleSlots(await res.json());
+        } catch (e) {
+            box.innerHTML = '<div class="pw-wiz-error">Kon beschikbaarheid niet laden.</div>';
+        }
+    }
+
+    _renderRescheduleSlots(data) {
+        const box = this._rsModal.querySelector('.pw-bm-rs-slots');
+        const options = [];
+        // Fixed units (and voordeeltijd) expose ready slots; flexible units expose
+        // durations, each with its own check-in times. Normalise both to a flat list.
+        (data.slots || []).forEach((s) => options.push({ checkIn: String(s.label).slice(0, 5), duration: s.durationMinutes, price: s.priceCents, label: s.label }));
+        (data.durations || []).forEach((d) => (d.checkInTimes || []).forEach((t) =>
+            options.push({ checkIn: t.time, duration: d.minutes, price: t.priceCents, label: `${t.time} · ${d.label}` })));
+
+        if (!options.length) {
+            box.innerHTML = '<div class="pw-bm-rs-empty">Geen beschikbare tijden op deze dag.</div>';
+            return;
+        }
+        this._rsOptions = options;
+        box.innerHTML = `<div class="pw-bm-rs-slot-grid">${options.map((o, i) =>
+            `<button type="button" class="pw-wiz-slot" data-action="booking-manage#pickRescheduleSlot" data-idx="${i}">
+                <span class="pw-wiz-slot-label">${esc(o.label)}</span>
+                <span class="pw-wiz-slot-price">${euro(o.price)}</span>
+            </button>`).join('')}</div>`;
+    }
+
+    pickRescheduleSlot(event) {
+        const opt = (this._rsOptions || [])[Number(event.currentTarget.dataset.idx)];
+        if (!opt) return;
+        this._rsSelection = { date: this._rsDate, checkIn: opt.checkIn, durationMinutes: opt.duration };
+
+        this._rsModal.querySelectorAll('.pw-bm-rs-slots .pw-wiz-slot').forEach((el) => el.classList.remove('is-selected'));
+        event.currentTarget.classList.add('is-selected');
+
+        const diff = Math.max(0, opt.price - (this.booking.currentTimeslotCents || 0));
+        const fee = this.booking.rescheduleFeeCents || 0;
+        const confirm = this._rsModal.querySelector('.pw-bm-rs-confirm');
+        confirm.hidden = false;
+        confirm.innerHTML = `
+            <div class="pw-bm-rs-summary">
+                ${this.row('Nieuw tijdstip', esc(this.fullDate(this._rsDate) + ' · ' + opt.label))}
+                ${diff > 0 ? this.row('Prijsverschil', '+ ' + euro(diff)) : ''}
+                ${this.row('Herboekingskosten', '+ ' + euro(fee))}
+                ${this.row('Nu te betalen', euro(diff + fee), 'total')}
+            </div>
+            <button type="button" class="pw-wiz-pay" data-action="booking-manage#confirmReschedule">Bevestig en betaal</button>`;
+    }
+
+    async confirmReschedule(event) {
+        const btn = event.currentTarget;
+        btn.disabled = true;
+        btn.textContent = 'Bezig…';
+        const body = new URLSearchParams();
+        body.set('date', this._rsSelection.date);
+        body.set('checkIn', this._rsSelection.checkIn);
+        body.set('durationMinutes', String(this._rsSelection.durationMinutes));
+        try {
+            const res = await fetch(`${this.baseUrlValue}widget/booking/${encodeURIComponent(this.referenceValue)}/reschedule`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+                body: body.toString(),
+            });
+            const data = await res.json();
+            // Normal case: the change carries a fee (± price difference), so the
+            // server hands back a checkout URL for exactly that amount — the
+            // aanbetaling remainder stays on its own schedule.
+            if (res.ok && data.redirectUrl) {
+                window.location.href = data.redirectUrl;
+                return;
+            }
+            // Free change (no fee, no surcharge): nothing to pay, already confirmed.
+            if (res.ok && data.reference) {
+                this.closeReschedule();
+                this.booking = data;
+                this.render();
+                this.message('Je boeking is verzet.', true);
+                return;
+            }
+            this._rsMessage(data.message || 'Herboeken lukte niet. Kies een ander tijdstip.');
+        } catch (e) {
+            this._rsMessage('Er ging iets mis. Probeer het opnieuw.');
+        }
+        btn.disabled = false;
+        btn.textContent = 'Bevestig en betaal';
+    }
+
+    _rsMessage(text) {
+        const el = this._rsModal && this._rsModal.querySelector('.pw-bm-modal-msg');
         if (el) { el.textContent = text; el.hidden = false; }
     }
 

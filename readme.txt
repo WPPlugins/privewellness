@@ -4,7 +4,7 @@ Tags: booking, wellness, appointments, calendar, availability
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.14.1
+Stable tag: 1.15.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -94,6 +94,9 @@ Deactivating keeps your settings. Permanently deleting the plugin automatically 
 2. The booking-calendar widget on a page: pick a date in the availability calendar, with live prices and discounts.
 
 == Changelog ==
+
+= 1.15.0 =
+* Nieuw: klanten kunnen hun boeking zelf verzetten vanuit "Beheer je boeking" — kies een nieuwe datum en tijd in de kalender, betaal een eventueel prijsverschil plus de herboekingskosten om de wijziging te bevestigen. Een goedkoper tijdslot levert geen terugbetaling op; een aanbetaling blijft op het normale schema staan.
 
 = 1.14.1 =
 * Fix: handmatige blokkades zonder klant/betaling leverden een lege waarde op waardoor de synchronisatie voor die site faalde; nu correct afgehandeld.
