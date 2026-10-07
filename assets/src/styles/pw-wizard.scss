@@ -588,11 +588,8 @@ $green: #198754;
   // that padding to the viewport width (self-adjusting via calc), then keep a
   // small side padding of our own. The full-screen modal is unaffected.
   &:not(.pw-wiz--modal) {
-    // Break out of the owner's column padding, but leave a small side margin so
-    // the white card doesn't touch the screen edges and its rounded corners read
-    // as a card (matching desktop). Still much wider than the boxed-in default.
-    margin-left: calc(50% - 50vw + 0.75rem);
-    margin-right: calc(50% - 50vw + 0.75rem);
+    // Leave a small side padding so the white card reads as a card (matching
+    // desktop) whether or not it breaks out of the column below.
     padding-left: 0.75rem;
     padding-right: 0.75rem;
     // The base mobile rule zeroes padding-bottom so the sticky pay bar can bleed
@@ -602,6 +599,18 @@ $green: #198754;
     // Desktop's card is rounded; the base mobile rule squares it off — restore a
     // radius now that the card has a margin to sit in.
     border-radius: 1rem;
+
+    // Break out of the owner's column padding to the viewport width — but ONLY
+    // on a genuinely small viewport. Mobile mode is driven by the host's
+    // CONTAINER width (<760px), which can be narrow even on a WIDE desktop (a
+    // sidebar embed, or the /demo-widget phone mockup); there `50vw` is the full
+    // desktop width and the widget would blow out of its frame and overlap the
+    // page. Guarding on the viewport keeps the full-bleed for real phones only
+    // — mirroring the modal's own `window.innerWidth > MOBILE_MAX` guard.
+    @media (max-width: 760px) {
+      margin-left: calc(50% - 50vw + 0.75rem);
+      margin-right: calc(50% - 50vw + 0.75rem);
+    }
   }
 
   .pw-wiz-head,
