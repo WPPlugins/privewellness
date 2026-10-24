@@ -211,29 +211,39 @@ class BookneticAdapter implements BookingAdapterInterface
         return (bool) $wpdb->delete("{$wpdb->prefix}bkntc_appointments", ['id' => $appointmentId]);
     }
 
+    /** @var array<string, bool> per-request cache for tableHasColumn() */
+    private array $columnCache = [];
+
     public function getStaffAppointments(?string $fromDate = null): array
     {
         global $wpdb;
         $prefix = $wpdb->prefix;
 
         $fromTimestamp = $fromDate ? strtotime($fromDate) : time();
+        // Holidays and special days are dates, not timestamps: block from this day on.
+        $fromDay = gmdate('Y-m-d', $fromTimestamp);
 
         $staffMembers = $wpdb->get_results(
-            "SELECT id AS staff_id, name AS staff_name, profile_image FROM {$prefix}bkntc_staff WHERE is_active = 1"
+            "SELECT id AS staff_id, name AS staff_name, profile_image, locations FROM {$prefix}bkntc_staff WHERE is_active = 1"
         );
 
         $result = [];
 
         foreach ($staffMembers as $staff) {
+            // Occupancy, not the session: busy_from/busy_to carry the service's
+            // buffer before/after (Booknetic fills them on every appointment), and
+            // an appointment counts until its busy window has ENDED, so a session
+            // that is already running stays blocked instead of dropping out of the
+            // feed the moment it starts.
             $appointments = $wpdb->get_results($wpdb->prepare(
                 "SELECT a.id,
-                        FROM_UNIXTIME(a.starts_at, '%%Y-%%m-%%d %%H:%%i:%%s') AS start_date,
-                        FROM_UNIXTIME(a.ends_at, '%%Y-%%m-%%d %%H:%%i:%%s') AS end_date,
+                        FROM_UNIXTIME(COALESCE(a.busy_from, a.starts_at), '%%Y-%%m-%%d %%H:%%i:%%s') AS start_date,
+                        FROM_UNIXTIME(COALESCE(a.busy_to, a.ends_at), '%%Y-%%m-%%d %%H:%%i:%%s') AS end_date,
                         COALESCE(a.paid_amount, 0) AS full_price,
                         COALESCE(CONCAT(c.first_name, ' ', c.last_name), '') AS customer_name
                  FROM {$prefix}bkntc_appointments a
                  LEFT JOIN {$prefix}bkntc_customers c ON a.customer_id = c.id
-                 WHERE a.staff_id = %d AND a.starts_at >= %d
+                 WHERE a.staff_id = %d AND COALESCE(a.busy_to, a.ends_at) >= %d
                    AND a.status NOT IN ('cancelled', 'rejected')
                  ORDER BY a.starts_at",
                 $staff->staff_id,
@@ -251,6 +261,18 @@ class BookneticAdapter implements BookingAdapterInterface
                 $staff->staff_id
             ));
 
+            // Blocked time that is NOT an appointment: holidays (whole days off) and
+            // special days (a closed day, or hours that differ from the weekly
+            // timesheet). Without these a slot looks free on PriveWellness while
+            // Booknetic would refuse it. Same wire shape as an appointment, with a
+            // stable synthetic id so the platform can update/remove the block later.
+            $serviceIds = array_map(static fn ($s) => (int) $s->id, $services);
+            $locationIds = $this->staffLocationIds($staff);
+            $blocks = array_merge(
+                $this->holidayBlocks((int) $staff->staff_id, $serviceIds, $locationIds, $fromDay),
+                $this->specialDayBlocks((int) $staff->staff_id, $serviceIds, $locationIds, $fromDay)
+            );
+
             $image = !empty($staff->profile_image) ? $staff->profile_image : null;
             if ($image && !str_starts_with($image, 'http')) {
                 $image = get_site_url() . '/' . ltrim($image, '/');
@@ -259,7 +281,7 @@ class BookneticAdapter implements BookingAdapterInterface
             $result[] = [
                 'staff_id'      => $staff->staff_id,
                 'staff_name'    => $staff->staff_name,
-                'appointments'  => $appointments,
+                'appointments'  => array_merge($appointments, $blocks),
                 'working_hours' => $workingHours,
                 'image'         => $image,
                 'services'      => $services,
@@ -272,6 +294,273 @@ class BookneticAdapter implements BookingAdapterInterface
                 'time_slot_length' => get_option('bkntc_default_timeslot_length', '15'),
             ],
         ];
+    }
+
+    /**
+     * Booknetic holidays from $fromDay on that apply to this staff member, each as a
+     * full-day block.
+     *
+     * @param int[] $serviceIds
+     * @param int[] $locationIds
+     * @return object[]
+     */
+    private function holidayBlocks(int $staffId, array $serviceIds, array $locationIds, string $fromDay): array
+    {
+        global $wpdb;
+        $table = $wpdb->prefix . 'bkntc_holidays';
+        if (!$this->tableExists($table)) {
+            return [];
+        }
+
+        $rows = $wpdb->get_results($wpdb->prepare(
+            "SELECT id, date FROM {$table}
+             WHERE date >= %s AND " . $this->scopeClause($table, $staffId, $serviceIds, $locationIds, true) . '
+             ORDER BY date, id',
+            $fromDay
+        ));
+
+        $blocks = [];
+        foreach ($rows as $row) {
+            $blocks[] = $this->block('holiday-' . $row->id, substr((string) $row->date, 0, 10), '00:00', '23:59', 'Gesloten (vrije dag)');
+        }
+
+        return $blocks;
+    }
+
+    /**
+     * Booknetic special days from $fromDay on that apply to this staff member,
+     * turned into the windows the platform must treat as closed.
+     *
+     * @param int[] $serviceIds
+     * @param int[] $locationIds
+     * @return object[]
+     */
+    private function specialDayBlocks(int $staffId, array $serviceIds, array $locationIds, string $fromDay): array
+    {
+        global $wpdb;
+        $table = $wpdb->prefix . 'bkntc_special_days';
+        if (!$this->tableExists($table)) {
+            return [];
+        }
+
+        $rows = $wpdb->get_results($wpdb->prepare(
+            "SELECT id, date, timesheet FROM {$table}
+             WHERE date >= %s AND " . $this->scopeClause($table, $staffId, $serviceIds, $locationIds, false) . '
+             ORDER BY date, id',
+            $fromDay
+        ));
+        if (!$rows) {
+            return [];
+        }
+
+        $weekly = $this->weeklySchedule($staffId);
+
+        $byDate = [];
+        foreach ($rows as $row) {
+            $byDate[substr((string) $row->date, 0, 10)][] = $row;
+        }
+
+        $blocks = [];
+        foreach ($byDate as $day => $dayRows) {
+            foreach ($this->closedWindowsForSpecialDay($day, $dayRows, $weekly) as $i => $window) {
+                $blocks[] = $this->block('special-' . $dayRows[0]->id . '-' . ($i + 1), $day, $window[0], $window[1], $window[2]);
+            }
+        }
+
+        return $blocks;
+    }
+
+    /**
+     * The parts of one date that are closed because of its special-day rows, as
+     * [from, to, label] windows in HH:MM. Mirrors Booknetic's TimeSheetService:
+     * any day_off row closes the whole day; otherwise the open ranges of all rows
+     * are merged and their breaks unioned, and whatever the normal weekly hours
+     * cover outside those ranges is closed. A special day on a weekday that is
+     * normally closed adds nothing — the platform has no availability there anyway.
+     *
+     * @param object[] $rows special_days rows for this one date
+     * @param array<int, array<string, mixed>> $weekly decoded weekly timesheet, Mon = 0
+     * @return array<int, array{0: string, 1: string, 2: string}>
+     */
+    private function closedWindowsForSpecialDay(string $day, array $rows, array $weekly): array
+    {
+        $open = [];
+        $breaks = [];
+        foreach ($rows as $row) {
+            $sheet = json_decode((string) $row->timesheet, true);
+            if (is_array($sheet) && isset($sheet[0]) && is_array($sheet[0])) {
+                $sheet = $sheet[0]; // some exports wrap the single day in a list
+            }
+            if (!is_array($sheet)) {
+                continue;
+            }
+            if (!empty($sheet['day_off'])) {
+                return [['00:00', '23:59', 'Gesloten (aangepaste dag)']];
+            }
+
+            $start = (string) ($sheet['start'] ?? '');
+            $end = (string) ($sheet['end'] ?? '');
+            if ($start !== '' && $end !== '' && $start < $end) {
+                $open[] = [$start, $end];
+            }
+            foreach ((array) ($sheet['breaks'] ?? []) as $brk) {
+                $bs = (string) ($brk['start'] ?? $brk['start_time'] ?? '');
+                $be = (string) ($brk['end'] ?? $brk['end_time'] ?? '');
+                if ($bs !== '' && $be !== '' && $bs < $be) {
+                    $breaks[$bs . '-' . $be] = [$bs, $be];
+                }
+            }
+        }
+        if (!$open) {
+            return [];
+        }
+
+        // Booknetic's weekly timesheet is 0-indexed from Monday.
+        $normal = $weekly[(int) gmdate('N', (int) strtotime($day . ' 12:00:00')) - 1] ?? null;
+        if (!is_array($normal) || !empty($normal['day_off']) || empty($normal['start']) || empty($normal['end'])) {
+            return [];
+        }
+
+        $windows = [];
+        $cursor = (string) $normal['start'];
+        $close = (string) $normal['end'];
+        foreach ($this->mergeRanges($open) as $range) {
+            if ($range[0] > $cursor) {
+                $windows[] = [$cursor, min($range[0], $close)];
+            }
+            $cursor = max($cursor, $range[1]);
+        }
+        if ($cursor < $close) {
+            $windows[] = [$cursor, $close];
+        }
+
+        $result = [];
+        foreach ($windows as $window) {
+            if ($window[0] < $window[1]) {
+                $result[] = [$window[0], $this->clampEnd($window[1]), 'Gesloten (aangepaste openingstijden)'];
+            }
+        }
+        foreach ($breaks as $brk) {
+            $result[] = [$brk[0], $this->clampEnd($brk[1]), 'Pauze'];
+        }
+
+        return $result;
+    }
+
+    /**
+     * Booknetic's own rule (TimeSheetService::fetchHolidays / fetchSpecialtimesheets):
+     * a row applies to a staff member when it is scoped to this staff, to one of
+     * their services or to one of their locations — and, for holidays only, when it
+     * is scoped to nobody at all (company-wide). `location_id` only exists on
+     * Booknetic builds from May 2026 on, so it is used only when present.
+     *
+     * @param int[] $serviceIds
+     * @param int[] $locationIds
+     */
+    private function scopeClause(string $table, int $staffId, array $serviceIds, array $locationIds, bool $includeCompanyWide): string
+    {
+        global $wpdb;
+        $hasLocation = $this->tableHasColumn($table, 'location_id');
+
+        $parts = [];
+        if ($includeCompanyWide) {
+            $parts[] = '(staff_id IS NULL AND service_id IS NULL' . ($hasLocation ? ' AND location_id IS NULL' : '') . ')';
+        }
+        $parts[] = $wpdb->prepare('staff_id = %d', $staffId);
+        if ($serviceIds) {
+            $parts[] = 'service_id IN (' . implode(',', array_map('intval', $serviceIds)) . ')';
+        }
+        if ($hasLocation && $locationIds) {
+            $parts[] = 'location_id IN (' . implode(',', array_map('intval', $locationIds)) . ')';
+        }
+
+        return '(' . implode(' OR ', $parts) . ')';
+    }
+
+    /** @return int[] the location ids on a bkntc_staff row (stored as a delimited list) */
+    private function staffLocationIds(object $staff): array
+    {
+        preg_match_all('/\d+/', (string) ($staff->locations ?? ''), $m);
+
+        return array_map('intval', $m[0]);
+    }
+
+    /**
+     * The staff member's decoded weekly timesheet (Mon = 0), or [] when none is
+     * configured. Same lookup getWorkingHours() uses.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function weeklySchedule(int $staffId): array
+    {
+        global $wpdb;
+        $row = $wpdb->get_row($wpdb->prepare(
+            "SELECT timesheet FROM {$wpdb->prefix}bkntc_timesheet
+             WHERE (staff_id = %d OR (service_id IS NULL AND staff_id IS NULL))
+             ORDER BY staff_id DESC LIMIT 1",
+            $staffId
+        ), ARRAY_A);
+
+        $schedule = empty($row['timesheet']) ? null : json_decode($row['timesheet'], true);
+
+        return is_array($schedule) ? $schedule : [];
+    }
+
+    /**
+     * @param array<int, array{0: string, 1: string}> $ranges HH:MM ranges
+     * @return array<int, array{0: string, 1: string}> sorted, overlapping/adjacent ones merged
+     */
+    private function mergeRanges(array $ranges): array
+    {
+        usort($ranges, static fn (array $a, array $b): int => strcmp($a[0], $b[0]));
+
+        $merged = [];
+        foreach ($ranges as $range) {
+            $last = count($merged) - 1;
+            if ($last >= 0 && $range[0] <= $merged[$last][1]) {
+                $merged[$last][1] = max($merged[$last][1], $range[1]);
+            } else {
+                $merged[] = $range;
+            }
+        }
+
+        return $merged;
+    }
+
+    /** Booknetic writes a closing time of '24:00'; the platform wants a time inside the day. */
+    private function clampEnd(string $time): string
+    {
+        return $time >= '24:00' ? '23:59' : $time;
+    }
+
+    /** A block in the same shape as an appointment row, so the platform needs no special case. */
+    private function block(string $id, string $day, string $from, string $to, string $label): object
+    {
+        return (object) [
+            'id'            => $id,
+            'start_date'    => $day . ' ' . $from . ':00',
+            'end_date'      => $day . ' ' . $to . ':00',
+            'full_price'    => '0',
+            'customer_name' => $label,
+        ];
+    }
+
+    private function tableExists(string $table): bool
+    {
+        global $wpdb;
+
+        return $wpdb->get_var("SHOW TABLES LIKE '{$table}'") === $table;
+    }
+
+    private function tableHasColumn(string $table, string $column): bool
+    {
+        global $wpdb;
+        $key = $table . '.' . $column;
+        if (!array_key_exists($key, $this->columnCache)) {
+            $this->columnCache[$key] = (bool) $wpdb->get_var("SHOW COLUMNS FROM {$table} LIKE '{$column}'");
+        }
+
+        return $this->columnCache[$key];
     }
 
     public function onActivation(string $apiKey): void

@@ -4,7 +4,7 @@ Tags: booking, wellness, appointments, calendar, availability
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.15.1
+Stable tag: 1.16.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -94,6 +94,10 @@ Deactivating keeps your settings. Permanently deleting the plugin automatically 
 2. The booking-calendar widget on a page: pick a date in the availability calendar, with live prices and discounts.
 
 == Changelog ==
+
+= 1.16.0 =
+* Nieuw (Booknetic): geblokkeerde tijd wordt nu ook naar PriveWellness.nl gesynchroniseerd — vrije dagen (holidays), aangepaste dagen (special days: gesloten dagen én afwijkende openingstijden met hun pauzes) en de buffer-/schoonmaaktijd rond afspraken. Voorheen telde alleen de afspraak zelf, waardoor een tijd bij PriveWellness vrij kon lijken terwijl Booknetic hem al bezet had.
+* Verbeterd (Booknetic): een afspraak die al bezig is blijft geblokkeerd tot hij echt is afgelopen, in plaats van uit de synchronisatie te verdwijnen zodra hij begint.
 
 = 1.15.1 =
 * Fix: op een smalle plek op een breed scherm (bijvoorbeeld een smalle zijbalk) brak de widget in de mobiele weergave uit naar de volledige schermbreedte en liep hij over de pagina heen. De uitbraak geldt nu alleen nog op echt smalle schermen.
