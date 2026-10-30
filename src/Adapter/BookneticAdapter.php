@@ -122,8 +122,10 @@ class BookneticAdapter implements BookingAdapterInterface
             $customer_id = $wpdb->insert_id;
         }
 
-        $startsAt = strtotime($data['start_date']);
-        $endsAt = strtotime($data['end_date']);
+        // The platform sends local (site) time; Booknetic stores real UTC epochs
+        // and shows them in the WordPress timezone.
+        $startsAt = $this->toEpoch($data['start_date']);
+        $endsAt = $this->toEpoch($data['end_date']);
 
         $wpdb->insert("{$prefix}bkntc_appointments", [
             'service_id'  => $this->resolveServiceId($data['arrangement'] ?? ''),
@@ -205,6 +207,22 @@ class BookneticAdapter implements BookingAdapterInterface
         return implode("\n", $lines);
     }
 
+    /**
+     * Local (site) date-time → the UTC epoch Booknetic stores. Booknetic itself
+     * converts with the WordPress timezone (Date::epoch); strtotime() would read
+     * the time as UTC, because WordPress sets PHP's default timezone to UTC.
+     */
+    private function toEpoch(string $localDateTime): int
+    {
+        return (new \DateTimeImmutable($localDateTime, wp_timezone()))->getTimestamp();
+    }
+
+    /** Booknetic's UTC epoch → local (site) 'Y-m-d H:i:s', the platform's wire format. */
+    private function toLocal(int $epoch): string
+    {
+        return (new \DateTimeImmutable('@' . $epoch))->setTimezone(wp_timezone())->format('Y-m-d H:i:s');
+    }
+
     public function deleteAppointment(int $appointmentId): bool
     {
         global $wpdb;
@@ -219,9 +237,9 @@ class BookneticAdapter implements BookingAdapterInterface
         global $wpdb;
         $prefix = $wpdb->prefix;
 
-        $fromTimestamp = $fromDate ? strtotime($fromDate) : time();
+        $fromTimestamp = $fromDate ? $this->toEpoch($fromDate) : time();
         // Holidays and special days are dates, not timestamps: block from this day on.
-        $fromDay = gmdate('Y-m-d', $fromTimestamp);
+        $fromDay = substr($this->toLocal($fromTimestamp), 0, 10);
 
         $staffMembers = $wpdb->get_results(
             "SELECT id AS staff_id, name AS staff_name, profile_image, locations FROM {$prefix}bkntc_staff WHERE is_active = 1"
@@ -235,10 +253,12 @@ class BookneticAdapter implements BookingAdapterInterface
             // an appointment counts until its busy window has ENDED, so a session
             // that is already running stays blocked instead of dropping out of the
             // feed the moment it starts.
+            // Epochs are turned into local (site) time here, not with FROM_UNIXTIME:
+            // that uses MySQL's session timezone, which needn't be the site's.
             $appointments = $wpdb->get_results($wpdb->prepare(
                 "SELECT a.id,
-                        FROM_UNIXTIME(COALESCE(a.busy_from, a.starts_at), '%%Y-%%m-%%d %%H:%%i:%%s') AS start_date,
-                        FROM_UNIXTIME(COALESCE(a.busy_to, a.ends_at), '%%Y-%%m-%%d %%H:%%i:%%s') AS end_date,
+                        COALESCE(a.busy_from, a.starts_at) AS start_date,
+                        COALESCE(a.busy_to, a.ends_at) AS end_date,
                         COALESCE(a.paid_amount, 0) AS full_price,
                         COALESCE(CONCAT(c.first_name, ' ', c.last_name), '') AS customer_name
                  FROM {$prefix}bkntc_appointments a
@@ -249,6 +269,10 @@ class BookneticAdapter implements BookingAdapterInterface
                 $staff->staff_id,
                 $fromTimestamp
             ));
+            foreach ($appointments as $appointment) {
+                $appointment->start_date = $this->toLocal((int) $appointment->start_date);
+                $appointment->end_date = $this->toLocal((int) $appointment->end_date);
+            }
 
             $workingHours = $this->getWorkingHours((int) $staff->staff_id);
 
@@ -808,8 +832,8 @@ class BookneticAdapter implements BookingAdapterInterface
                 return;
             }
 
-            $payload['start_date']     = gmdate('Y-m-d H:i:s', (int) $appointment->starts_at);
-            $payload['end_date']       = gmdate('Y-m-d H:i:s', (int) $appointment->ends_at);
+            $payload['start_date']     = $this->toLocal((int) $appointment->starts_at);
+            $payload['end_date']       = $this->toLocal((int) $appointment->ends_at);
             $payload['customer_name']  = $appointment->customer_name ?? '';
             $payload['staff_id']       = (int) ($appointment->staff_id ?? 0);
             $payload['staff_name']     = $appointment->staff_name ?? '';
