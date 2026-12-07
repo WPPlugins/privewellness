@@ -4,7 +4,7 @@ Tags: booking, wellness, appointments, calendar, availability
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.16.1
+Stable tag: 1.16.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -94,6 +94,9 @@ Deactivating keeps your settings. Permanently deleting the plugin automatically 
 2. The booking-calendar widget on a page: pick a date in the availability calendar, with live prices and discounts.
 
 == Changelog ==
+
+= 1.16.2 =
+* Fix (Booknetic): een aangepaste dag (special day) waarvan de tijden in Booknetic met seconden zijn opgeslagen, bijvoorbeeld 09:30:00, liet de synchronisatie met PriveWellness.nl mislukken. De tijden worden nu altijd als uren en minuten gelezen.
 
 = 1.16.1 =
 * Fix (Booknetic): een boeking via PriveWellness.nl kwam een uur te laat in Booknetic te staan (in de zomertijd twee uur), bijvoorbeeld 22:00–00:00 in plaats van 21:00–23:00. De tijd werd als UTC opgeslagen; hij wordt nu net als in Booknetic zelf omgerekend met de tijdzone van de site. Afspraken die al verkeerd staan, verschuif je één keer met de hand.
@@ -230,6 +233,9 @@ Deactivating keeps your settings. Permanently deleting the plugin automatically 
 * Adapter architecture for extensibility to more booking systems.
 
 == Upgrade Notice ==
+
+= 1.16.2 =
+Booknetic: fixes a failing sync on special days whose times are stored with seconds.
 
 = 1.16.1 =
 Booknetic: bookings from PriveWellness.nl were stored one hour late (two in summer time). Update now and move existing PriveWellness.nl appointments to the right time once.

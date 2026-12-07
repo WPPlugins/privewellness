@@ -422,14 +422,14 @@ class BookneticAdapter implements BookingAdapterInterface
                 return [['00:00', '23:59', 'Gesloten (aangepaste dag)']];
             }
 
-            $start = (string) ($sheet['start'] ?? '');
-            $end = (string) ($sheet['end'] ?? '');
+            $start = $this->hm($sheet['start'] ?? '');
+            $end = $this->hm($sheet['end'] ?? '');
             if ($start !== '' && $end !== '' && $start < $end) {
                 $open[] = [$start, $end];
             }
             foreach ((array) ($sheet['breaks'] ?? []) as $brk) {
-                $bs = (string) ($brk['start'] ?? $brk['start_time'] ?? '');
-                $be = (string) ($brk['end'] ?? $brk['end_time'] ?? '');
+                $bs = $this->hm($brk['start'] ?? $brk['start_time'] ?? '');
+                $be = $this->hm($brk['end'] ?? $brk['end_time'] ?? '');
                 if ($bs !== '' && $be !== '' && $bs < $be) {
                     $breaks[$bs . '-' . $be] = [$bs, $be];
                 }
@@ -441,13 +441,13 @@ class BookneticAdapter implements BookingAdapterInterface
 
         // Booknetic's weekly timesheet is 0-indexed from Monday.
         $normal = $weekly[(int) gmdate('N', (int) strtotime($day . ' 12:00:00')) - 1] ?? null;
-        if (!is_array($normal) || !empty($normal['day_off']) || empty($normal['start']) || empty($normal['end'])) {
+        $cursor = is_array($normal) ? $this->hm($normal['start'] ?? '') : '';
+        $close = is_array($normal) ? $this->hm($normal['end'] ?? '') : '';
+        if (!empty($normal['day_off']) || $cursor === '' || $close === '') {
             return [];
         }
 
         $windows = [];
-        $cursor = (string) $normal['start'];
-        $close = (string) $normal['end'];
         foreach ($this->mergeRanges($open) as $range) {
             if ($range[0] > $cursor) {
                 $windows[] = [$cursor, min($range[0], $close)];
@@ -549,6 +549,16 @@ class BookneticAdapter implements BookingAdapterInterface
         }
 
         return $merged;
+    }
+
+    /**
+     * A timesheet time as HH:MM, or '' when it isn't one. Booknetic stores '14:00' on
+     * some installs and '14:00:00' on others; the windows are compared as strings and
+     * get ':00' appended, so a mixed format broke both ('09:30:00:00' on Spa Alhambra).
+     */
+    private function hm($time): string
+    {
+        return preg_match('/^(\d{1,2}):(\d{2})/', (string) $time, $m) ? sprintf('%02d:%s', $m[1], $m[2]) : '';
     }
 
     /** Booknetic writes a closing time of '24:00'; the platform wants a time inside the day. */
